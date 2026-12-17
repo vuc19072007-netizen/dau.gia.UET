@@ -22,13 +22,29 @@ import model.user.Seller;
 import model.user.User;
 import persistence.DataStore;
 
+/*
+ * AuctionManager - "bộ não" của server (mẫu SINGLETON).
+ * Giữ TẤT CẢ dữ liệu khi server chạy: danh sách người dùng, sản phẩm, phiên đấu giá,
+ * và một đồng hồ nền tự mở/đóng phiên đúng giờ.
+ * ClientHandler (tầng mạng) nhận yêu cầu từ client rồi gọi các hàm ở đây.
+ * <p>
+ * Đa luồng: nhiều ClientHandler (mỗi client một luồng) cùng gọi vào manager,
+ * nên các hàm đọc/ghi danh sách đều synchronized (khóa trên chính đối tượng manager).
+ * Riêng việc đặt giá thì khóa ở từng phiên (bidLock trong Auction), không khóa manager,
+ * để đặt giá ở hai phiên khác nhau chạy song song được.
+ * <p>
+ * final: không lớp nào kế thừa được, tránh tạo lớp con phá vỡ Singleton.
+ */
 public final class AuctionManager {
 
     // Một đối tượng dùng chung được tạo khi lớp khởi tạo.
+    // (Eager initialization: JVM tạo sẵn lúc nạp lớp -> an toàn đa luồng, không cần synchronized.)
     private static final AuctionManager instance =
             new AuctionManager();
 
+    // Danh sách mọi phiên đấu giá.
     private final List<Auction> auctions = new ArrayList<>();
+    // Danh sách mọi tài khoản (Bidder, Seller, Admin).
     private final List<User> users = new ArrayList<>();
     // Kho sản phẩm của tất cả người bán. Mỗi Item tự nhớ mã chủ sở hữu (ownerId).
     private final List<Item> items = new ArrayList<>();
@@ -36,11 +52,21 @@ public final class AuctionManager {
     // Việc thay đổi từng phiên vẫn được bảo vệ bằng bidLock của chính phiên.
     private ScheduledExecutorService clock;
 
-    // synchronized khóa manager, ngăn hai nơi cùng tạo hai đồng hồ.
+    // ===================== ĐỒNG HỒ NỀN (đa luồng) =====================
+
+    /*
+     * startClock() - bật đồng hồ tự động mở/đóng phiên.
+     * Ai gọi : ServerLauncher lúc khởi động server.
+     * Làm gì : tạo MỘT luồng nền tên "auction-clock", cứ 100 ms gọi updateAllAuctions().
+     *          Đồng hồ đang chạy rồi thì không tạo thêm (gọi 2 lần vẫn an toàn).
+     * Trả về : không.
+     * synchronized khóa manager, ngăn hai nơi cùng tạo hai đồng hồ.
+     */
     public synchronized void startClock() {
         if (clock != null && !clock.isShutdown()) {
             return;
         }
+        // Lambda "task -> {...}" là ThreadFactory: quy định luồng được tạo ra như thế nào.
         clock = Executors.newSingleThreadScheduledExecutor(task -> {
             Thread thread = new Thread(task, "auction-clock");
             // Daemon không giữ JVM sống nếu ứng dụng đã đóng mọi luồng chính.
@@ -53,8 +79,16 @@ public final class AuctionManager {
         clock.scheduleWithFixedDelay(this::updateAllAuctions, 0, 100, TimeUnit.MILLISECONDS);
     }
 
+    /*
+     * updateAllAuctions() - một "nhịp" của đồng hồ.
+     * Làm gì : gọi updateTime() của từng phiên để phiên tự đổi trạng thái theo giờ.
+     * Trả về : không.
+     * Lỗi ở một phiên chỉ được ghi log, không làm dừng đồng hồ.
+     */
     public void updateAllAuctions() {
         // Chụp danh sách rồi bỏ khóa manager trước khi gọi Auction/Observer.
+        // (getAllAuction() là synchronized và trả bản sao; vòng for chạy trên bản sao,
+        //  nên client khác vẫn thêm phiên mới được trong lúc đồng hồ đang duyệt.)
         for (Auction auction : getAllAuction()) {
             try { auction.updateTime(); }
             catch (RuntimeException error) {
@@ -65,7 +99,12 @@ public final class AuctionManager {
         }
     }
 
-    // Gọi khi đóng JavaFX để dừng tác vụ nền. Có thể gọi nhiều lần an toàn.
+    /*
+     * stopClock() - tắt đồng hồ nền.
+     * Ai gọi : shutdown hook của ServerLauncher khi tắt server, và reset() trong test.
+     * Làm gì : shutdownNow() dừng luồng "auction-clock"; gán null để startClock() tạo lại được.
+     * Gọi khi đóng JavaFX để dừng tác vụ nền. Có thể gọi nhiều lần an toàn.
+     */
     public synchronized void stopClock() {
         if (clock != null) {
             clock.shutdownNow();
@@ -74,8 +113,9 @@ public final class AuctionManager {
     }
 
     /*
-     * Đưa manager về trạng thái trống: dừng đồng hồ, xóa hết người dùng, sản phẩm
-     * và phiên. Vì AuctionManager là Singleton (cả chương trình dùng chung một
+     * reset() - đưa manager về trạng thái trống.
+     * Làm gì : dừng đồng hồ, xóa hết người dùng, sản phẩm và phiên.
+     * Vì AuctionManager là Singleton (cả chương trình dùng chung một
      * đối tượng), dữ liệu của test trước sẽ còn nguyên ở test sau nếu không xóa.
      * Các test gọi hàm này trong @BeforeEach/@AfterEach để mỗi test bắt đầu sạch.
      * Chỉ dùng cho test và khi tải lại dữ liệu; không gọi lúc server đang phục vụ.
@@ -90,8 +130,10 @@ public final class AuctionManager {
     // ===================== LƯU / TẢI DỮ LIỆU (dùng DataStore của Người 5) =====================
 
     /*
-     * Ghi toàn bộ người dùng và phiên đấu giá ra file.
-     * synchronized: trong lúc chụp hai danh sách, không ai thêm/xóa được.
+     * saveTo() - ghi toàn bộ người dùng, phiên đấu giá và kho sản phẩm ra file.
+     * Nhận vào: store - đối tượng DataStore biết đường dẫn file.
+     * Trả về : không. store null thì ném IllegalArgumentException.
+     * synchronized: trong lúc chụp các danh sách, không ai thêm/xóa được.
      * Truyền bản sao (List.copyOf) để DataStore không giữ danh sách gốc.
      * Nên gọi lúc tắt server hoặc lúc hệ thống đang rảnh: ví của từng Bidder và
      * từng phiên được khóa riêng, nên nếu có lượt đặt giá chạy đúng lúc đang ghi
@@ -110,9 +152,10 @@ public final class AuctionManager {
     }
 
     /*
-     * Thay toàn bộ dữ liệu đang có bằng dữ liệu trong file.
-     * Trả về false nếu file chưa tồn tại (lần chạy đầu tiên); khi đó dữ liệu
-     * hiện tại được giữ nguyên.
+     * loadFrom() - thay toàn bộ dữ liệu đang có bằng dữ liệu trong file.
+     * Nhận vào: store - nơi đọc dữ liệu.
+     * Trả về : true nếu đã tải xong; false nếu file chưa tồn tại (lần chạy đầu tiên),
+     *          khi đó dữ liệu hiện tại được giữ nguyên (ServerLauncher sẽ nạp dữ liệu mẫu).
      * Kho sản phẩm lấy từ file; file của bản cũ không có kho thì dựng lại từ các phiên.
      * Sau khi tải, danh sách observer của mọi phiên đều rỗng (xem Auction):
      * Server 2 và giao diện phải đăng ký lại bằng addObserver().
@@ -130,6 +173,7 @@ public final class AuctionManager {
             return false;
         }
 
+        // Xóa dữ liệu cũ trong bộ nhớ rồi thay bằng dữ liệu từ file.
         auctions.clear();
         users.clear();
         items.clear();
@@ -151,17 +195,36 @@ public final class AuctionManager {
         return true;
     }
 
-    // Ngăn các lớp khác gọi new AuctionManager().
+    // ===================== SINGLETON =====================
+
+    // Constructor private: ngăn các lớp khác gọi new AuctionManager().
     private AuctionManager() {
     }
 
-    // Singleton chỉ đảm bảo có một manager; an toàn đa luồng của dữ liệu
-    // được cung cấp riêng bởi synchronized/ReentrantLock, không tự có từ Singleton.
+    /*
+     * getInstance() - cách DUY NHẤT để lấy manager.
+     * Trả về: đối tượng AuctionManager dùng chung của cả chương trình.
+     * Singleton chỉ đảm bảo có một manager; an toàn đa luồng của dữ liệu
+     * được cung cấp riêng bởi synchronized/ReentrantLock, không tự có từ Singleton.
+     */
     public static AuctionManager getInstance() {
         return instance;
     }
 
-    // Tạo đối tượng phiên và đăng ký vào manager.
+    // ===================== PHIÊN ĐẤU GIÁ =====================
+
+    /*
+     * createAuction() - người bán tạo phiên mới cho một sản phẩm.
+     * Nhận vào: sản phẩm, người bán, bước giá, giờ bắt đầu, giờ kết thúc.
+     * Làm gì : 1. kiểm tra người bán có phải chủ sản phẩm không;
+     *          2. tạo Auction (constructor tự kiểm tra tham số);
+     *          3. đăng ký phiên vào danh sách (addAuction kiểm tra trùng/sản phẩm bận);
+     *          4. ghi nhận chủ sở hữu và đưa sản phẩm vào kho nếu chưa có.
+     * Trả về : phiên vừa tạo (trạng thái OPEN; đồng hồ sẽ tự mở khi tới giờ).
+     * Ném lỗi: IllegalArgumentException nếu không phải chủ, tham số sai,
+     *          hoặc sản phẩm đang ở phiên khác chưa xong.
+     * Tạo đối tượng phiên và đăng ký vào manager.
+     */
     public Auction createAuction(
             Item item,
             Seller seller,
@@ -187,10 +250,12 @@ public final class AuctionManager {
     }
 
     /*
+     * checkCanAuction() - kiểm tra quyền đưa sản phẩm lên đấu giá.
      * Sản phẩm đã có chủ thì chỉ đúng chủ đó được tạo phiên.
      * Sản phẩm CHƯA có chủ (tạo bằng new Electronics(...) theo kiểu cũ, không qua
      * addItem()) thì vẫn cho qua để code cũ tiếp tục chạy; adoptItem() sẽ gán chủ.
      * item/seller null được bỏ qua ở đây vì constructor của Auction đã báo lỗi đó.
+     * Trả về: không. Không phải chủ thì ném IllegalArgumentException.
      */
     private void checkCanAuction(Item item, Seller seller) {
         if (item == null || seller == null) {
@@ -203,8 +268,12 @@ public final class AuctionManager {
         }
     }
 
-    // Đưa sản phẩm kiểu cũ vào kho và gán chủ, để getItemsOf() của người bán
-    // nhìn thấy nó. Sản phẩm đã ở trong kho thì không thêm lần nữa.
+    /*
+     * adoptItem() - "nhận nuôi" sản phẩm kiểu cũ.
+     * Đưa sản phẩm kiểu cũ vào kho và gán chủ, để getItemsOf() của người bán
+     * nhìn thấy nó. Sản phẩm đã ở trong kho thì không thêm lần nữa.
+     * Trả về: không.
+     */
     private synchronized void adoptItem(Item item, Seller seller) {
         if (item.getOwnerId() == null) {
             item.setOwnerId(seller.getId());
@@ -215,6 +284,12 @@ public final class AuctionManager {
         }
     }
 
+    /*
+     * addAuction() - thêm một phiên đã tạo sẵn vào danh sách.
+     * Làm gì : từ chối phiên null, phiên trùng mã, hoặc sản phẩm đang bận ở phiên khác.
+     * Trả về : không. Sai thì ném IllegalArgumentException.
+     * synchronized: hai người cùng đăng một sản phẩm cùng lúc thì chỉ một người được.
+     */
     public synchronized void addAuction(Auction auction) {
         if (auction == null) {
             throw new IllegalArgumentException(
@@ -242,7 +317,8 @@ public final class AuctionManager {
     }
 
     /*
-     * true nếu sản phẩm còn dính tới một phiên chưa giải quyết xong hoặc đã bán.
+     * hasUnresolvedAuction() - sản phẩm có đang "bận" không?
+     * Trả về: true nếu sản phẩm còn dính tới một phiên chưa giải quyết xong hoặc đã bán.
      * Một phiên cũ được coi là "đã giải quyết, sản phẩm rảnh" khi:
      * - Phiên đã hủy (CANCELED); hoặc
      * - Phiên kết thúc (FINISHED) mà không ai đặt giá.
@@ -253,6 +329,7 @@ public final class AuctionManager {
      */
     private boolean hasUnresolvedAuction(String itemId) {
         for (Auction existing : auctions) {
+            // Bỏ qua phiên của sản phẩm khác.
             if (!existing.getItem().getId().equals(itemId)) {
                 continue;
             }
@@ -275,7 +352,8 @@ public final class AuctionManager {
     // ===================== QUẢN LÝ SẢN PHẨM (màn hình Seller) =====================
 
     /*
-     * Thêm sản phẩm mới cho một người bán.
+     * addItem() - thêm sản phẩm mới cho một người bán.
+     * Nhận vào: người bán, loại (ART/ELECTRONICS/VEHICLE), tên, giá khởi điểm.
      * - Người bán phải là tài khoản đã đăng ký trong hệ thống và chưa bị khóa.
      * - ItemFactory.getFactory(type) chọn đúng nhà máy (Art/Electronics/Vehicle);
      *   createItem() tạo đúng lớp con. Manager không cần biết lớp con cụ thể:
@@ -300,6 +378,7 @@ public final class AuctionManager {
                     "Tài khoản đang bị khóa");
         }
 
+        // FACTORY METHOD: chọn nhà máy theo loại, nhà máy tạo đúng lớp con.
         Item item = ItemFactory.getFactory(type)
                 .createItem(name, startingPrice);
 
@@ -308,7 +387,11 @@ public final class AuctionManager {
         return item;
     }
 
-    // Tìm sản phẩm theo mã; không có thì trả null (giống getAuction/getUser).
+    /*
+     * getItem() - tìm sản phẩm theo mã.
+     * Trả về: sản phẩm, hoặc null nếu không có (giống getAuction/getUser).
+     * Ném lỗi: IllegalArgumentException nếu mã rỗng.
+     */
     public synchronized Item getItem(String itemId) {
         if (itemId == null || itemId.isBlank()) {
             throw new IllegalArgumentException(
@@ -318,7 +401,11 @@ public final class AuctionManager {
         return findItem(itemId);
     }
 
-    // Vòng lặp tìm kiếm dùng chung cho các hàm đã giữ khóa manager.
+    /*
+     * findItem() - vòng lặp tìm sản phẩm theo mã; không có thì trả null.
+     * Vòng lặp tìm kiếm dùng chung cho các hàm đã giữ khóa manager.
+     * (Không synchronized vì chỉ được gọi từ bên trong hàm đã synchronized.)
+     */
     private Item findItem(String itemId) {
         for (Item item : items) {
             if (item.getId().equals(itemId)) {
@@ -329,7 +416,10 @@ public final class AuctionManager {
         return null;
     }
 
-    // Danh sách sản phẩm của một người bán, để màn hình Seller hiển thị.
+    /*
+     * getItemsOf() - danh sách sản phẩm của một người bán, để màn hình Seller hiển thị.
+     * Trả về: danh sách mới chỉ gồm sản phẩm có ownerId = sellerId (không sửa được).
+     */
     public synchronized List<Item> getItemsOf(String sellerId) {
         List<Item> result = new ArrayList<>();
 
@@ -344,8 +434,10 @@ public final class AuctionManager {
     }
 
     /*
-     * Sửa tên, giá khởi điểm và mô tả của sản phẩm.
+     * updateItem() - sửa tên, giá khởi điểm và mô tả của sản phẩm.
      * actor là người đang đăng nhập gửi yêu cầu (Server 2 lấy từ kết nối).
+     * Làm gì : requireEditableItem() kiểm tra quyền + sản phẩm không bận, rồi mới sửa.
+     * Trả về : không. Không đủ điều kiện thì ném lỗi và sản phẩm giữ nguyên.
      */
     public synchronized void updateItem(
             User actor,
@@ -358,14 +450,19 @@ public final class AuctionManager {
         item.updateDetails(name, startingPrice, description);
     }
 
-    // Xóa sản phẩm khỏi kho. Điều kiện giống hệt sửa sản phẩm.
+    /*
+     * removeItem() - xóa sản phẩm khỏi kho.
+     * Điều kiện giống hệt sửa sản phẩm (đúng chủ, sản phẩm không bận).
+     * Trả về: không.
+     */
     public synchronized void removeItem(User actor, String itemId) {
         Item item = requireEditableItem(actor, itemId);
         items.remove(item);
     }
 
     /*
-     * Các kiểm tra chung trước khi sửa hoặc xóa. Qua hết thì trả về sản phẩm.
+     * requireEditableItem() - các kiểm tra chung trước khi sửa hoặc xóa.
+     * Trả về: sản phẩm nếu qua hết kiểm tra; không qua thì ném lỗi.
      * 1. Có người yêu cầu và tài khoản chưa bị khóa.
      * 2. Sản phẩm tồn tại.
      * 3. Người yêu cầu đúng là chủ sở hữu ("Seller chỉ sửa sản phẩm của mình").
@@ -413,7 +510,8 @@ public final class AuctionManager {
     // ===================== TÀI KHOẢN (đăng ký, màn hình Admin) =====================
 
     /*
-     * Đăng ký tài khoản từ dữ liệu thô của form đăng ký.
+     * register() - đăng ký tài khoản từ dữ liệu thô của form đăng ký.
+     * Nhận vào: vai trò, tên, số điện thoại, mật khẩu, địa chỉ.
      * - role chỉ nhận "BIDDER" hoặc "SELLER". Không cho tự đăng ký "ADMIN":
      *   nếu cho thì ai cũng tự cấp quyền quản trị cho mình được.
      * - Kiểm tra tên, số điện thoại 10 số, mật khẩu 8-15 ký tự nằm sẵn trong
@@ -454,12 +552,14 @@ public final class AuctionManager {
     }
 
     /*
-     * Danh sách mọi tài khoản cho màn hình Admin (xem, khóa, mở khóa).
+     * getAllUsers() - danh sách mọi tài khoản cho màn hình Admin (xem, khóa, mở khóa).
      * Chỉ Admin đang hoạt động được xem, vì danh sách chứa thông tin của mọi người.
      * Trả bản sao không thêm/xóa được; việc khóa/mở khóa vẫn đi qua
      * Admin.banUser()/unBanUser() trên từng tài khoản.
+     * Ném lỗi: IllegalArgumentException nếu actor không phải Admin đang hoạt động.
      */
     public synchronized List<User> getAllUsers(User actor) {
+        // instanceof: kiểm tra kiểu THẬT của đối tượng lúc chạy (đa hình).
         if (!(actor instanceof Admin) || !actor.isActive()) {
             throw new IllegalArgumentException(
                     "Chỉ admin được xem danh sách tài khoản");
@@ -468,6 +568,10 @@ public final class AuctionManager {
         return List.copyOf(users);
     }
 
+    /*
+     * getAuction() - tìm phiên theo mã.
+     * Trả về: phiên, hoặc null nếu không có. Mã rỗng thì ném IllegalArgumentException.
+     */
     public synchronized Auction getAuction(String auctionId) {
         if (auctionId == null || auctionId.isBlank()) {
             throw new IllegalArgumentException(
@@ -483,11 +587,21 @@ public final class AuctionManager {
         return null;
     }
 
+    /*
+     * getAllAuction() - lấy mọi phiên (màn hình danh sách phiên, đồng hồ nền).
+     * Trả về: bản sao chỉ-đọc, an toàn để duyệt ngoài khóa.
+     */
     public synchronized List<Auction> getAllAuction() {
         // Trả bản sao không cho thêm/xóa phần tử.
         return List.copyOf(auctions);
     }
 
+    /*
+     * addUser() - thêm một tài khoản đã tạo sẵn vào hệ thống.
+     * Làm gì : từ chối null, trùng mã, hoặc trùng số điện thoại (số điện thoại là
+     *          tên đăng nhập nên phải duy nhất).
+     * Trả về : không. Sai thì ném IllegalArgumentException.
+     */
     public synchronized void addUser(User user) {
         if (user == null) {
             throw new IllegalArgumentException(
@@ -510,6 +624,10 @@ public final class AuctionManager {
         users.add(user);
     }
 
+    /*
+     * getUser() - tìm tài khoản theo mã.
+     * Trả về: tài khoản, hoặc null nếu không có. Mã rỗng thì ném IllegalArgumentException.
+     */
     public synchronized User getUser(String userId) {
         if (userId == null || userId.isBlank()) {
             throw new IllegalArgumentException(
@@ -525,6 +643,14 @@ public final class AuctionManager {
         return null;
     }
 
+    /*
+     * login() - đăng nhập bằng số điện thoại + mật khẩu.
+     * Trả về : đúng đối tượng User mà manager đang quản lý (không phải bản sao),
+     *          để mọi thao tác sau đó (đặt giá, giữ tiền) tác động lên ví thật.
+     * Ném lỗi: IllegalArgumentException nếu thiếu dữ liệu hoặc sai số điện thoại/mật khẩu;
+     *          IllegalStateException nếu tài khoản bị admin khóa.
+     * Thông báo sai chung "số điện thoại hoặc mật khẩu" để không lộ số nào đã đăng ký.
+     */
     public synchronized User login(
             String phoneNumber,
             String password) {
@@ -534,6 +660,7 @@ public final class AuctionManager {
                     "Vui lòng nhập số điện thoại và mật khẩu");
         }
 
+        // Bỏ khoảng trắng thừa người dùng lỡ gõ ở hai đầu số điện thoại.
         String phone = phoneNumber.trim();
 
         for (User user : users) {

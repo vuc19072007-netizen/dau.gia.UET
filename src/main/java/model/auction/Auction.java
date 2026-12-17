@@ -39,22 +39,43 @@ import model.user.Admin;
  * đang bắt hai loại đó vẫn chạy đúng.
  * <p>
  * Serializable để DataStore lưu/tải phiên ra file.
+ * <p>
+ * VÒNG ĐỜI CỦA MỘT PHIÊN (AuctionStatus):
+ *   OPEN ----(tới startTime)----> RUNNING ----(tới endTime)----> FINISHED ----(người thắng trả tiền)----> PAID
+ *     |                              |                              |
+ *     +--------------------------> CANCELED <-----------------------+  (người bán/admin hủy)
+ * <p>
+ * MẪU CHUNG CỦA MỌI HÀM ĐỔI DỮ LIỆU TRONG LỚP NÀY:
+ *   1. bidLock.lock()
+ *   2. kiểm tra điều kiện, sai thì ném ngoại lệ (finally vẫn mở khóa)
+ *   3. sửa dữ liệu, chụp bản sao danh sách observer
+ *   4. finally { bidLock.unlock() }
+ *   5. báo cho observer (ngoài khóa)
  */
 public class Auction implements Serializable {
+    // Số phiên bản của lớp khi ghi ra file. Đổi cấu trúc lớp mà không đổi số này
+    // thì file cũ vẫn đọc được nếu các trường còn tương thích.
     private static final long serialVersionUID = 1L;
 
+    // Ghi log (thông báo gia hạn, observer lỗi). static: cả lớp dùng chung một logger.
     private static final Logger LOGGER =
             Logger.getLogger(Auction.class.getName());
 
+    // Mã công khai của phiên (client gửi mã này lên để chọn phiên).
     private final String auctionId;
     // Khác auctionId công khai: khóa này không có getter, chỉ phiên biết.
+    // Dùng làm "chìa" để giữ/hoàn/thanh toán tiền của đúng phiên này trong ví Bidder.
     private final UUID fundsKey = UUID.randomUUID();
+    // Sản phẩm được đấu giá và người bán sở hữu nó. final: không đổi sau khi tạo.
     private final Item item;
     private final Seller seller;
 
+    // Giá cao nhất hiện tại (ban đầu = giá khởi điểm của sản phẩm).
     private BigDecimal currentPrice;
+    // Bước giá: lượt mới phải >= currentPrice + minimumIncrement.
     private final BigDecimal minimumIncrement;
 
+    // Giờ mở nhận giá.
     private final LocalDateTime startTime;
     // Không còn final: Anti-sniping có thể gia hạn giờ kết thúc.
     // Mọi lần đọc/ghi endTime đều nằm trong bidLock.
@@ -78,9 +99,12 @@ public class Auction implements Serializable {
     // Chặn vòng lặp vô hạn nếu có lỗi logic: tối đa ngần này lượt tự động mỗi lần.
     private static final int MAX_AUTO_BIDS_PER_ROUND = 1000;
 
+    // Trạng thái hiện tại của phiên (OPEN/RUNNING/FINISHED/PAID/CANCELED).
     private AuctionStatus status;
+    // Lượt đặt đang dẫn đầu; null nghĩa là chưa ai đặt giá.
     private Bid highestBid;
 
+    // Toàn bộ các lượt đặt thành công, theo thứ tự thời gian (cho bảng lịch sử, biểu đồ).
     private final List<Bid> bidHistory = new ArrayList<>();
 
     // transient: không ghi observer ra file. Observer là giao diện/kết nối mạng
@@ -90,8 +114,18 @@ public class Auction implements Serializable {
             new ArrayList<>();
 
     // Bảo vệ dữ liệu phiên khi nhiều luồng cùng truy cập.
+    // Mỗi phiên một khóa riêng: hai phiên khác nhau đặt giá song song không chờ nhau.
     private final ReentrantLock bidLock = new ReentrantLock();
 
+    /*
+     * CONSTRUCTOR - tạo một phiên mới ở trạng thái OPEN.
+     * Nhận vào: sản phẩm, người bán, bước giá, giờ bắt đầu, giờ kết thúc.
+     * Làm gì : kiểm tra từng tham số; hợp lệ thì gán vào trường, giá hiện tại
+     *          bắt đầu bằng giá khởi điểm của sản phẩm, sinh auctionId ngẫu nhiên.
+     * Ném lỗi: IllegalArgumentException nếu sản phẩm không hợp lệ, người bán null
+     *          hoặc bị khóa, bước giá <= 0, thiếu thời gian, hoặc kết thúc <= bắt đầu.
+     * Không cần khóa: đối tượng đang được tạo nên chưa luồng nào khác thấy nó.
+     */
     public Auction(
             Item item,
             Seller seller,
@@ -99,21 +133,25 @@ public class Auction implements Serializable {
             LocalDateTime startTime,
             LocalDateTime endTime) {
 
+        // Sản phẩm phải tồn tại và có tên/giá hợp lệ.
         if (item == null || !item.isValid()) {
             throw new IllegalArgumentException(
                     "Sản phẩm không hợp lệ");
         }
 
+        // Phải biết ai là người bán.
         if (seller == null) {
             throw new IllegalArgumentException(
                     "Người bán không được null");
         }
 
+        // Người bán bị admin khóa thì không được mở phiên.
         if (!seller.isActive()) {
             throw new IllegalArgumentException(
                     "Tài khoản người bán đang bị khóa");
         }
 
+        // signum() trả -1/0/1 theo dấu; <= 0 nghĩa là âm hoặc bằng 0.
         if (minimumIncrement == null
                 || minimumIncrement.signum() <= 0) {
             throw new IllegalArgumentException(
@@ -125,11 +163,13 @@ public class Auction implements Serializable {
                     "Thời gian không được null");
         }
 
+        // Giờ kết thúc phải nằm SAU giờ bắt đầu.
         if (!endTime.isAfter(startTime)) {
             throw new IllegalArgumentException(
                     "Thời gian kết thúc phải sau thời gian bắt đầu");
         }
 
+        // Qua hết kiểm tra mới gán dữ liệu.
         this.auctionId = UUID.randomUUID().toString();
         this.item = item;
         this.seller = seller;
@@ -140,7 +180,14 @@ public class Auction implements Serializable {
         this.status = AuctionStatus.OPEN;
     }
 
-    // OPEN -> RUNNING.
+    /*
+     * startAuction() - mở phiên bằng tay: OPEN -> RUNNING.
+     * (Bình thường đồng hồ updateTime() tự mở; hàm này dùng cho test/gọi trực tiếp.)
+     * Làm gì : kiểm tra đang OPEN và đang trong khung giờ; đổi sản phẩm sang
+     *          IN_AUCTION, phiên sang RUNNING; báo observer "đổi trạng thái".
+     * Trả về : không.
+     * Ném lỗi: AuctionStateException nếu không ở OPEN, chưa tới giờ, hoặc đã hết giờ.
+     */
     public void startAuction() {
         List<AuctionObserver> listeners;
 
@@ -166,12 +213,15 @@ public class Auction implements Serializable {
 
             item.setStatus(ItemStatus.IN_AUCTION);
             status = AuctionStatus.RUNNING;
+            // Chụp bản sao danh sách observer TRONG khóa, dùng SAU khi mở khóa.
             listeners = List.copyOf(observers);
 
         } finally {
+            // finally luôn chạy, kể cả khi ở trên ném lỗi -> không bao giờ quên mở khóa.
             bidLock.unlock();
         }
 
+        // Báo ngoài khóa: observer chậm (gửi mạng) không làm luồng khác phải chờ.
         notifyObservers(
                 listeners,
                 observer -> observer.onAuctionStatusChanged(
@@ -181,8 +231,18 @@ public class Auction implements Serializable {
     }
 
     /*
-     * Đặt giá. Cả chuỗi kiểm tra -> giữ tiền -> ghi nhận nằm trong bidLock nên
-     * hai luồng không thể cùng dùng một giá cũ (chống race condition/lost update).
+     * placeBid() - HÀM QUAN TRỌNG NHẤT: một người mua đặt giá.
+     * Nhận vào: bidder (người đặt, server lấy từ tài khoản đã đăng nhập),
+     *           amount (số tiền muốn đặt).
+     * Làm gì : trong bidLock: kiểm tra người đặt -> kiểm tra phiên -> kiểm tra số
+     *          tiền -> giữ tiền + ghi lượt đặt -> cho auto-bid của người khác đáp
+     *          lại. Mở khóa rồi mới báo observer từng lượt mới (để server broadcast).
+     * Trả về : true khi đặt thành công (thất bại thì ném lỗi, không trả false).
+     * Ném lỗi: InvalidBidException (người đặt/số tiền sai), AuctionStateException
+     *          (phiên không RUNNING hoặc ngoài giờ), InsufficientFundsException (thiếu tiền).
+     *          Khi ném lỗi, phiên và ví KHÔNG bị thay đổi gì.
+     * Đa luồng: cả chuỗi kiểm tra -> giữ tiền -> ghi nhận nằm trong bidLock nên
+     *          hai luồng không thể cùng dùng một giá cũ (chống race condition/lost update).
      * Hàm chỉ điều phối; từng bước nằm trong một hàm private bên dưới.
      */
     public boolean placeBid(Bidder bidder, BigDecimal amount) {
@@ -194,12 +254,14 @@ public class Auction implements Serializable {
         bidLock.lock();
 
         try {
+            // Bước 1-3: kiểm tra. Hàm nào thấy sai thì ném lỗi và dừng ở đây.
             validateBidder(bidder);
             validateAuctionAcceptsBids();
             validateAmount(amount);
 
+            // Bước 4: giữ tiền + cập nhật giá/người dẫn đầu/lịch sử.
             newBids.add(recordBid(bidder, amount));
-            // Người khác có cấu hình auto-bid sẽ tự trả giá lại (nếu còn hạn mức).
+            // Bước 5: người khác có cấu hình auto-bid sẽ tự trả giá lại (nếu còn hạn mức).
             resolveAutoBids(newBids);
 
             listeners = List.copyOf(observers);
@@ -215,8 +277,12 @@ public class Auction implements Serializable {
     }
 
     /*
-     * Ghi nhận một lượt đặt giá đã qua kiểm tra người đặt/trạng thái/số tiền.
-     * Phải được gọi khi đang giữ bidLock.
+     * recordBid() - ghi nhận một lượt đặt giá đã qua kiểm tra người đặt/trạng thái/số tiền.
+     * Nhận vào: người đặt và số tiền.
+     * Làm gì : tạo Bid, giữ tiền trong ví (moveReservedFunds), rồi mới cập nhật
+     *          highestBid, currentPrice, bidHistory; cuối cùng xét anti-sniping.
+     * Trả về : đối tượng Bid vừa tạo (để báo cho observer).
+     * Phải được gọi khi đang giữ bidLock. Dùng chung cho đặt tay và auto-bid.
      * Thứ tự: giữ tiền trước, ghi giá sau. Thiếu tiền thì ném lỗi ngay ở bước
      * giữ tiền, phiên chưa bị đổi gì.
      */
@@ -234,9 +300,12 @@ public class Auction implements Serializable {
     }
 
     /*
-     * Anti-sniping: nếu lượt đặt giá xảy ra khi phiên còn <= SNIPING_WINDOW thì
-     * cộng thêm EXTENSION vào giờ kết thúc. So bằng Duration (đến từng nano giây)
-     * chứ không cắt về giây, để lượt đặt ở 0,8 giây cuối vẫn được gia hạn.
+     * applyAntiSniping() - gia hạn phiên nếu có người đặt giá phút chót.
+     * Làm gì : nếu tính năng đang bật và phiên còn <= SNIPING_WINDOW (30 giây)
+     *          thì cộng thêm EXTENSION (30 giây) vào endTime.
+     * Trả về : không. Giờ mới được gửi cho client qua thông báo lượt đặt giá.
+     * So bằng Duration (đến từng nano giây) chứ không cắt về giây, để lượt đặt
+     * ở 0,8 giây cuối vẫn được gia hạn.
      * Gọi trong bidLock nên không chạy xen với đồng hồ đóng phiên.
      */
     private void applyAntiSniping() {
@@ -244,8 +313,10 @@ public class Auction implements Serializable {
             return;
         }
 
+        // Thời gian còn lại = endTime - bây giờ.
         Duration remaining = Duration.between(LocalDateTime.now(), endTime);
 
+        // Chưa hết giờ (không âm) VÀ còn <= 30 giây -> gia hạn.
         if (!remaining.isNegative()
                 && remaining.compareTo(SNIPING_WINDOW) <= 0) {
             endTime = endTime.plus(EXTENSION);
@@ -254,7 +325,11 @@ public class Auction implements Serializable {
         }
     }
 
-    // Người đặt phải tồn tại, chưa bị khóa và không phải người bán của phiên.
+    /*
+     * validateBidder() - kiểm tra NGƯỜI ĐẶT.
+     * Người đặt phải tồn tại, chưa bị khóa và không phải người bán của phiên.
+     * Trả về: không (hợp lệ thì im lặng đi tiếp). Sai thì ném InvalidBidException.
+     */
     private void validateBidder(Bidder bidder) {
         if (bidder == null) {
             throw new InvalidBidException(
@@ -266,13 +341,18 @@ public class Auction implements Serializable {
                     "Tài khoản người đặt giá đang bị khóa");
         }
 
+        // So theo id (String) bằng equals(): người bán không được tự đẩy giá hàng mình.
         if (seller.getId().equals(bidder.getId())) {
             throw new InvalidBidException(
                     "Không được đặt giá sản phẩm của chính mình");
         }
     }
 
-    // Phiên phải đang RUNNING và còn trong khoảng thời gian nhận giá.
+    /*
+     * validateAuctionAcceptsBids() - kiểm tra PHIÊN có đang nhận giá không.
+     * Phiên phải đang RUNNING và còn trong khoảng thời gian nhận giá.
+     * Trả về: không. Sai thì ném AuctionStateException.
+     */
     private void validateAuctionAcceptsBids() {
         if (status != AuctionStatus.RUNNING) {
             throw new AuctionStateException(
@@ -281,6 +361,8 @@ public class Auction implements Serializable {
 
         LocalDateTime now = LocalDateTime.now();
 
+        // Kiểm tra cả giờ: đồng hồ chạy 100 ms/lần, có thể đã quá endTime mà
+        // trạng thái chưa kịp chuyển sang FINISHED.
         if (now.isBefore(startTime)
                 || !now.isBefore(endTime)) {
             throw new AuctionStateException(
@@ -288,7 +370,11 @@ public class Auction implements Serializable {
         }
     }
 
-    // Số tiền phải dương và đạt tối thiểu giá hiện tại + bước giá.
+    /*
+     * validateAmount() - kiểm tra SỐ TIỀN.
+     * Số tiền phải dương và đạt tối thiểu giá hiện tại + bước giá.
+     * Trả về: không. Sai thì ném InvalidBidException (kèm mức tối thiểu để client hiển thị).
+     */
     private void validateAmount(BigDecimal amount) {
         if (amount == null || amount.signum() <= 0) {
             throw new InvalidBidException(
@@ -298,6 +384,8 @@ public class Auction implements Serializable {
         // Quy tắc của nhóm: áp dụng bước giá từ cả lượt đặt đầu tiên.
         BigDecimal minimumAmount = currentPrice.add(minimumIncrement);
 
+        // compareTo trả số âm nếu amount < minimumAmount. Không dùng equals với
+        // BigDecimal vì 5.0 và 5.00 bị coi là khác nhau.
         if (amount.compareTo(minimumAmount) < 0) {
             throw new InvalidBidException(
                     "Giá đặt tối thiểu là " + minimumAmount);
@@ -305,18 +393,27 @@ public class Auction implements Serializable {
     }
 
     /*
-     * Giữ tiền của người đặt mới và hoàn tiền cho người dẫn đầu cũ.
+     * moveReservedFunds() - chuyển "tiền bị giữ" sang người dẫn đầu mới.
+     * Làm gì : giữ tiền của người đặt mới và hoàn tiền cho người dẫn đầu cũ.
+     * Trả về : không.
+     * Ném lỗi: InsufficientFundsException (từ ví) nếu không đủ tiền khả dụng;
+     *          InvalidBidException nếu dùng bản sao tài khoản thay vì đối tượng thật.
      * Thiếu tiền thì reserveForAuction() ném InsufficientFundsException trước khi
      * đổi bất kỳ số dư nào, nên phiên và các ví không bị sửa dở dang.
      */
     private void moveReservedFunds(Bidder bidder, BigDecimal amount) {
+        // Người đang dẫn đầu trước lượt này (null nếu chưa ai đặt).
         Bidder previousLeader =
                 highestBid == null ? null : highestBid.getBidder();
 
         // Một thứ tự khóa chung cho các phiên đổi tiền giữa nhiều bidder.
         // Ví: synchronized từng đối tượng. Phiên: ReentrantLock.
+        // Thứ tự luôn là: bidLock -> Bidder.class -> ví bidder -> (ví người cũ bên trong)
+        // nên hai luồng không bao giờ khóa chéo nhau -> không deadlock.
         synchronized (Bidder.class) {
             synchronized (bidder) {
+                // Cùng id nhưng khác đối tượng = bản sao cũ (ví dụ đọc từ file): từ chối,
+                // vì giữ tiền trên bản sao thì ví thật không thay đổi.
                 if (previousLeader != null && previousLeader != bidder
                         && previousLeader.getId().equals(bidder.getId())) {
                     throw new InvalidBidException(
@@ -332,7 +429,15 @@ public class Auction implements Serializable {
         }
     }
 
-    // RUNNING -> FINISHED.
+    /*
+     * finishAuction() - kết thúc phiên bằng tay: RUNNING -> FINISHED.
+     * (Bình thường đồng hồ updateTime() tự kết thúc; hàm này cho test/gọi trực tiếp.)
+     * Làm gì : không ai đặt thì sản phẩm thành UNSOLD; xóa các auto-bid;
+     *          tiền của người thắng VẪN bị giữ để chờ thanh toán.
+     *          Báo observer 2 việc: đổi trạng thái và "phiên kết thúc, người thắng là ai".
+     * Trả về : không.
+     * Ném lỗi: AuctionStateException nếu phiên không RUNNING hoặc chưa tới endTime.
+     */
     public void finishAuction() {
         Bidder winner;
         List<AuctionObserver> listeners;
@@ -380,7 +485,18 @@ public class Auction implements Serializable {
                 observer -> observer.onAuctionEnded(this, winner));
     }
 
-    // FINISHED -> PAID.
+    /*
+     * payAuction() - người thắng thanh toán: FINISHED -> PAID.
+     * Nhận vào: payer (người bấm "Thanh toán").
+     * Làm gì : kiểm tra phiên FINISHED, có người thắng, payer đúng là người thắng
+     *          và chưa bị khóa; rồi trừ tiền đã giữ của người thắng, cộng cho
+     *          người bán; sản phẩm thành SOLD; báo observer.
+     * Trả về : không.
+     * Ném lỗi: AuctionStateException (sai trạng thái/không có người thắng),
+     *          IllegalArgumentException (không phải người thắng),
+     *          IllegalStateException (tài khoản bị khóa).
+     * Thanh toán 2 lần bị chặn vì lần 2 trạng thái đã là PAID.
+     */
     public void payAuction(Bidder payer) {
         List<AuctionObserver> listeners;
 
@@ -463,8 +579,15 @@ public class Auction implements Serializable {
                         AuctionStatus.PAID));
     }
 
-    // Overload có kiểm tra quyền cho giao diện: seller sở hữu phiên hoặc admin.
-    // Hàm hủy nội bộ chỉ được gọi sau khi kiểm tra quyền của người yêu cầu.
+    /*
+     * cancelAuction(User actor) - hủy phiên CÓ kiểm tra quyền (hàm public).
+     * Nhận vào: actor - người yêu cầu hủy.
+     * Làm gì : chỉ cho người bán sở hữu phiên hoặc admin (đang hoạt động) hủy;
+     *          qua kiểm tra thì gọi cancelAuction() private bên dưới.
+     * Trả về : không. Không đủ quyền thì ném IllegalArgumentException.
+     * Overload có kiểm tra quyền cho giao diện: seller sở hữu phiên hoặc admin.
+     * Hàm hủy nội bộ chỉ được gọi sau khi kiểm tra quyền của người yêu cầu.
+     */
     public void cancelAuction(User actor) {
         /*
          * Ba điều kiện bị từ chối:
@@ -485,7 +608,19 @@ public class Auction implements Serializable {
         cancelAuction();
     }
 
-    /** Đồng hồ gọi định kỳ. Không giữ khóa khi gửi thông báo Observer. */
+    /*
+     * updateTime() - "nhịp đồng hồ" của phiên.
+     * Ai gọi : luồng nền "auction-clock" của AuctionManager, mỗi 100 ms một lần.
+     * Làm gì : so giờ hiện tại với startTime/endTime và tự chuyển trạng thái:
+     *          - OPEN mà đã quá endTime     -> CANCELED (bỏ lỡ cả phiên)
+     *          - OPEN và đã tới startTime   -> RUNNING  (mở nhận giá)
+     *          - RUNNING và đã tới endTime  -> FINISHED (chốt người thắng)
+     *          - còn lại: không làm gì, return luôn.
+     *          Có đổi trạng thái thì báo observer (đổi trạng thái, và nếu FINISHED
+     *          thì báo thêm "kết thúc + người thắng").
+     * Trả về : không.
+     * Đồng hồ gọi định kỳ. Không giữ khóa khi gửi thông báo Observer.
+     */
     public void updateTime() {
         AuctionStatus oldStatus;
         AuctionStatus newStatus;
@@ -512,6 +647,7 @@ public class Auction implements Serializable {
                     item.setStatus(ItemStatus.UNSOLD);
                 }
             } else {
+                // Không có gì thay đổi: thoát (finally vẫn mở khóa).
                 return;
             }
             newStatus = status;
@@ -521,13 +657,21 @@ public class Auction implements Serializable {
         }
         notifyObservers(listeners, o -> o.onAuctionStatusChanged(this, oldStatus, newStatus));
         // Dùng biến cục bộ để callback biết kết quả của lần chuyển trạng thái này.
+        // (Lambda chỉ dùng được biến "effectively final", nên chép winner sang result.)
         if (newStatus == AuctionStatus.FINISHED) {
             Bidder result = winner;
             notifyObservers(listeners, o -> o.onAuctionEnded(this, result));
         }
     }
 
-    // OPEN/RUNNING/FINISHED -> CANCELED.
+    /*
+     * cancelAuction() private - thực hiện việc hủy (đã kiểm tra quyền ở hàm public).
+     * Làm gì : OPEN/RUNNING/FINISHED (có người thắng) -> CANCELED; hoàn tiền đang
+     *          giữ cho người dẫn đầu; sản phẩm thành CANCELED; xóa auto-bid; báo observer.
+     * Trả về : không.
+     * Ném lỗi: AuctionStateException nếu phiên đã PAID/CANCELED, hoặc đã FINISHED
+     *          mà không ai đặt (phiên đó đã xong, sản phẩm có thể đang được đăng lại).
+     */
     private void cancelAuction() {
         AuctionStatus oldStatus;
         List<AuctionObserver> listeners;
@@ -576,14 +720,18 @@ public class Auction implements Serializable {
     // ===================== AUTO-BIDDING =====================
 
     /*
-     * Đăng ký (hoặc thay) cấu hình đấu giá tự động cho một người mua.
+     * registerAutoBid() - bật (hoặc thay) đấu giá tự động cho một người mua.
+     * Nhận vào:
      * - maxBid: số tiền tối đa người mua chấp nhận trả.
      * - increment: mỗi lần tự trả giá thì cộng thêm bao nhiêu. Nếu nhỏ hơn bước
      *   giá của phiên thì dùng bước giá của phiên.
+     * Làm gì : kiểm tra như đặt giá thường + kiểm tra maxBid/increment; xóa cấu hình
+     *          cũ của người này (nếu có), thêm cấu hình mới vào hàng đợi ưu tiên.
      * Đăng ký xong, hệ thống chạy ngay một vòng: nếu người này chưa dẫn đầu và
      * hạn mức còn đủ, họ được đặt giá tự động luôn.
-     * Trả về true nếu cấu hình còn hiệu lực sau vòng đó (chưa bị loại vì hết
+     * Trả về : true nếu cấu hình còn hiệu lực sau vòng đó (chưa bị loại vì hết
      * hạn mức hoặc thiếu tiền).
+     * Ném lỗi: InvalidBidException / AuctionStateException như placeBid.
      */
     public boolean registerAutoBid(
             Bidder bidder,
@@ -610,6 +758,8 @@ public class Auction implements Serializable {
                         "Bước tự động phải lớn hơn 0");
             }
 
+            // Đang dẫn đầu thì hạn mức chỉ cần >= giá hiện tại;
+            // chưa dẫn đầu thì phải đủ để vượt (giá hiện tại + bước giá).
             boolean leading = isLeader(bidder);
             BigDecimal needed = leading
                     ? currentPrice
@@ -622,6 +772,7 @@ public class Auction implements Serializable {
 
             // Mỗi người chỉ có một cấu hình cho mỗi phiên: xóa cái cũ (nếu có).
             removeAutoBidOf(bidder.getId());
+            // autoBidSequence++ : lấy số thứ tự hiện tại rồi tăng lên 1 cho người sau.
             autoBids.add(new AutoBid(bidder, maxBid, increment, autoBidSequence++));
 
             resolveAutoBids(newBids);
@@ -636,7 +787,10 @@ public class Auction implements Serializable {
         return stillActive;
     }
 
-    // Hủy cấu hình tự động. Trả về false nếu người này chưa đăng ký.
+    /*
+     * cancelAutoBid() - tắt đấu giá tự động của một người mua.
+     * Trả về: true nếu đã xóa được; false nếu người này chưa đăng ký.
+     */
     public boolean cancelAutoBid(String bidderId) {
         bidLock.lock();
 
@@ -647,7 +801,11 @@ public class Auction implements Serializable {
         }
     }
 
-    // Giá tối đa đang cấu hình của một người mua, null nếu không có.
+    /*
+     * getAutoBidMax() - xem hạn mức auto-bid của một người mua.
+     * Trả về: giá tối đa đang cấu hình, hoặc null nếu người đó không bật auto-bid.
+     * (Giao diện dùng để hiện "Đang tự động tới ... đ".)
+     */
     public BigDecimal getAutoBidMax(String bidderId) {
         bidLock.lock();
 
@@ -660,7 +818,10 @@ public class Auction implements Serializable {
     }
 
     /*
-     * Vòng xử lý auto-bid, gọi khi đang giữ bidLock. Cách làm giống "đấu giá ủy
+     * resolveAutoBids() - cho các cấu hình auto-bid tự đáp trả cho tới khi ổn định.
+     * Nhận vào: newBids - danh sách để GHI THÊM các lượt tự động vừa tạo.
+     * Trả về : không (kết quả nằm trong newBids và trạng thái phiên).
+     * Gọi khi đang giữ bidLock. Cách làm giống "đấu giá ủy
      * quyền" (proxy bidding): mỗi người cho hệ thống biết giá tối đa, hệ thống
      * chỉ trả vừa đủ để dẫn đầu.
      *
@@ -680,23 +841,30 @@ public class Auction implements Serializable {
      *
      * Cấu hình hết hạn mức hoặc ví không đủ tiền bị loại khỏi hàng đợi: giá chỉ
      * tăng nên chúng không bao giờ dùng lại được.
+     *
+     * Ví dụ: giá 10tr, bước 1tr. A auto tối đa 15tr, B auto tối đa 20tr.
+     * -> Ứng viên B (cao nhất, không dẫn đầu) đặt 15tr + 1tr = 16tr, A bị loại.
      */
     private void resolveAutoBids(List<Bid> newBids) {
         for (int round = 0; round < MAX_AUTO_BIDS_PER_ROUND; round++) {
             AutoBid candidate = nextAutoBidder();
 
+            // Không còn ai muốn/được trả giá: dừng.
             if (candidate == null) {
                 return;
             }
 
+            // Cấu hình auto-bid của người đang dẫn đầu (null nếu họ đặt tay).
             AutoBid leaderAuto = highestBid == null
                     ? null
                     : findAutoBid(highestBid.getBidder().getId());
+            // Mức thấp nhất được phép đặt ở lượt tới.
             BigDecimal minimumNext = currentPrice.add(minimumIncrement);
 
             if (leaderAuto == null
                     || candidate.maxBid.compareTo(leaderAuto.maxBid) > 0) {
                 // Trường hợp 1: ứng viên vượt lên.
+                // amount = min(base + bước, hạn mức ứng viên), nhưng không dưới minimumNext.
                 BigDecimal base = leaderAuto == null ? currentPrice : leaderAuto.maxBid;
                 BigDecimal amount = base.add(candidate.step(minimumIncrement))
                         .min(candidate.maxBid)
@@ -717,7 +885,13 @@ public class Auction implements Serializable {
         }
     }
 
-    // Đặt giá thay cho một cấu hình; ví không đủ tiền thì loại cấu hình đó.
+    /*
+     * placeAutoBid() - đặt giá thay cho một cấu hình auto-bid.
+     * Làm gì : gọi recordBid như một lượt đặt thường; thành công thì thêm vào newBids.
+     *          Ví không đủ tiền (hoặc lượt không hợp lệ) thì loại cấu hình đó,
+     *          KHÔNG ném lỗi ra ngoài (người đang đặt tay không bị ảnh hưởng).
+     * Trả về : không.
+     */
     private void placeAutoBid(AutoBid autoBid, BigDecimal amount, List<Bid> newBids) {
         try {
             newBids.add(recordBid(autoBid.bidder, amount));
@@ -726,11 +900,19 @@ public class Auction implements Serializable {
         }
     }
 
-    // Cấu hình được quyền trả giá tiếp theo, hoặc null nếu không còn ai.
+    /*
+     * nextAutoBidder() - chọn cấu hình được quyền trả giá tiếp theo.
+     * Làm gì : duyệt các cấu hình theo thứ tự ưu tiên (hạn mức cao trước), bỏ qua
+     *          người đang dẫn đầu, loại luôn cấu hình của người bị khóa hoặc hạn
+     *          mức không còn đủ để vượt giá hiện tại.
+     * Trả về : cấu hình đầu tiên còn hợp lệ, hoặc null nếu không còn ai.
+     */
     private AutoBid nextAutoBidder() {
         BigDecimal minimumNext = currentPrice.add(minimumIncrement);
         List<AutoBid> ordered = new ArrayList<>(autoBids);
         // Sao chép rồi sắp xếp: duyệt PriorityQueue trực tiếp không theo thứ tự.
+        // sort(null) = sắp theo compareTo của AutoBid. Duyệt trên bản sao nên xóa
+        // khỏi autoBids trong vòng lặp không gây ConcurrentModificationException.
         ordered.sort(null);
 
         for (AutoBid autoBid : ordered) {
@@ -750,11 +932,13 @@ public class Auction implements Serializable {
         return null;
     }
 
+    // isLeader() - trả true nếu bidder đang là người dẫn đầu phiên (so theo id).
     private boolean isLeader(Bidder bidder) {
         return highestBid != null
                 && highestBid.getBidder().getId().equals(bidder.getId());
     }
 
+    // findAutoBid() - tìm cấu hình auto-bid theo mã người mua; không có thì trả null.
     private AutoBid findAutoBid(String bidderId) {
         for (AutoBid autoBid : autoBids) {
             if (autoBid.bidder.getId().equals(bidderId)) {
@@ -765,13 +949,16 @@ public class Auction implements Serializable {
         return null;
     }
 
+    // removeAutoBidOf() - xóa cấu hình của một người mua; trả true nếu có cái để xóa.
     private boolean removeAutoBidOf(String bidderId) {
         AutoBid existing = findAutoBid(bidderId);
         return existing != null && autoBids.remove(existing);
     }
 
     /*
-     * Một cấu hình đấu giá tự động.
+     * AutoBid - một cấu hình đấu giá tự động (lớp lồng, chỉ Auction dùng).
+     * Lưu: ai (bidder), trả tối đa bao nhiêu (maxBid), mỗi lần cộng bao nhiêu
+     * (increment), đăng ký thứ mấy (sequence).
      * implements Comparable để PriorityQueue tự sắp xếp: giá tối đa cao hơn đứng
      * trước; bằng nhau thì sequence nhỏ hơn (đăng ký sớm hơn) đứng trước.
      * Serializable để lưu cùng phiên ra file.
@@ -785,6 +972,7 @@ public class Auction implements Serializable {
         private final BigDecimal increment;
         private final long sequence;
 
+        // Constructor: chỉ gán giá trị; kiểm tra đã làm trong registerAutoBid().
         private AutoBid(
                 Bidder bidder,
                 BigDecimal maxBid,
@@ -797,10 +985,17 @@ public class Auction implements Serializable {
         }
 
         // Bước tự động thực tế: không nhỏ hơn bước giá của phiên.
+        // Trả về: số lớn hơn giữa increment của người mua và bước giá của phiên.
         private BigDecimal step(BigDecimal minimumIncrement) {
             return increment.max(minimumIncrement);
         }
 
+        /*
+         * compareTo() - quy tắc xếp hàng trong PriorityQueue.
+         * Trả về số ÂM nếu this đứng TRƯỚC other.
+         * - other.maxBid.compareTo(this.maxBid): đảo thứ tự -> hạn mức CAO đứng trước.
+         * - Bằng nhau thì so sequence: đăng ký SỚM hơn đứng trước.
+         */
         @Override
         public int compareTo(AutoBid other) {
             int byMax = other.maxBid.compareTo(this.maxBid);
@@ -808,13 +1003,22 @@ public class Auction implements Serializable {
         }
     }
 
-    // Gửi onNewBid cho từng lượt mới, ngoài vùng khóa.
+    /*
+     * notifyNewBids() - báo onNewBid cho từng lượt mới, ngoài vùng khóa.
+     * Một lượt đặt tay + các lượt auto-bid kéo theo được báo đúng thứ tự xảy ra.
+     */
     private void notifyNewBids(List<AuctionObserver> listeners, List<Bid> newBids) {
         for (Bid bid : newBids) {
             notifyObservers(listeners, observer -> observer.onNewBid(this, bid));
         }
     }
 
+    /*
+     * addObserver() - đăng ký một observer nhận sự kiện của phiên (mẫu Observer).
+     * Ai gọi: AuctionServer.attachAuction() đăng ký AuctionNetworkBroadcaster.
+     * Làm gì: thêm vào danh sách nếu chưa có (không thêm trùng).
+     * Ném lỗi: IllegalArgumentException nếu observer null.
+     */
     public void addObserver(AuctionObserver observer) {
         if (observer == null) {
             throw new IllegalArgumentException(
@@ -832,6 +1036,7 @@ public class Auction implements Serializable {
         }
     }
 
+    // removeObserver() - hủy đăng ký; observer không còn nhận sự kiện của phiên này.
     public void removeObserver(AuctionObserver observer) {
         bidLock.lock();
 
@@ -843,6 +1048,9 @@ public class Auction implements Serializable {
     }
 
     /*
+     * notifyObservers() - gửi một sự kiện tới mọi observer trong danh sách.
+     * Nhận vào: listeners (bản sao đã chụp trong khóa) và notification (việc cần
+     *           làm với mỗi observer, viết bằng lambda).
      * notification là hành động cần thực hiện với từng observer.
      * Một observer lỗi không ngăn thông báo cho các observer còn lại.
      */
@@ -870,6 +1078,7 @@ public class Auction implements Serializable {
 
     /*
      * Hai hàm đặc biệt mà Java Serialization tự gọi khi ghi/đọc đối tượng.
+     * (private nhưng Java vẫn gọi được qua cơ chế serialization; không ai khác gọi.)
      * writeObject giữ bidLock để file không chứa trạng thái dở dang nếu có
      * người đặt giá đúng lúc đang lưu.
      * readObject tạo lại danh sách observer (trường transient đọc lên là null).
@@ -878,6 +1087,7 @@ public class Auction implements Serializable {
         bidLock.lock();
 
         try {
+            // Ghi mọi trường không transient theo cách mặc định.
             out.defaultWriteObject();
         } finally {
             bidLock.unlock();
@@ -886,30 +1096,43 @@ public class Auction implements Serializable {
 
     private void readObject(ObjectInputStream in)
             throws IOException, ClassNotFoundException {
+        // Đọc mọi trường theo cách mặc định, rồi tạo lại danh sách observer rỗng.
         in.defaultReadObject();
         observers = new ArrayList<>();
     }
 
+    // ===================== GETTER / SETTER =====================
+    // Các trường final (auctionId, item, seller, minimumIncrement, startTime)
+    // không bao giờ đổi nên đọc không cần khóa.
+    // Các trường có thể đổi (endTime, giá, trạng thái, người dẫn đầu, lịch sử)
+    // phải đọc trong bidLock để luôn thấy giá trị mới nhất, không đọc lúc đang ghi dở.
+
+    // Trả về: mã công khai của phiên.
     public String getAuctionId() {
         return auctionId;
     }
 
+    // Trả về: sản phẩm đang được đấu giá.
     public Item getItem() {
         return item;
     }
 
+    // Trả về: người bán tạo phiên.
     public Seller getSeller() {
         return seller;
     }
 
+    // Trả về: bước giá tối thiểu.
     public BigDecimal getMinimumIncrement() {
         return minimumIncrement;
     }
 
+    // Trả về: giờ mở phiên.
     public LocalDateTime getStartTime() {
         return startTime;
     }
 
+    // Trả về: giờ kết thúc (có thể đã được anti-sniping gia hạn).
     // Có khóa vì Anti-sniping có thể đổi endTime trong lúc luồng khác đang đọc.
     public LocalDateTime getEndTime() {
         bidLock.lock();
@@ -921,6 +1144,7 @@ public class Auction implements Serializable {
         }
     }
 
+    // Trả về: true nếu phiên đang bật chống đặt giá phút chót.
     public boolean isAntiSnipingEnabled() {
         bidLock.lock();
 
@@ -931,6 +1155,7 @@ public class Auction implements Serializable {
         }
     }
 
+    // Bật/tắt anti-sniping (người bán chọn khi tạo phiên).
     public void setAntiSnipingEnabled(boolean enabled) {
         bidLock.lock();
 
@@ -941,6 +1166,7 @@ public class Auction implements Serializable {
         }
     }
 
+    // Trả về: giá cao nhất hiện tại.
     public BigDecimal getCurrentPrice() {
         bidLock.lock();
 
@@ -951,6 +1177,7 @@ public class Auction implements Serializable {
         }
     }
 
+    // Trả về: trạng thái hiện tại của phiên.
     public AuctionStatus getStatus() {
         bidLock.lock();
 
@@ -961,6 +1188,7 @@ public class Auction implements Serializable {
         }
     }
 
+    // Trả về: lượt đặt đang dẫn đầu, hoặc null nếu chưa ai đặt.
     public Bid getHighestBid() {
         bidLock.lock();
 
@@ -971,6 +1199,8 @@ public class Auction implements Serializable {
         }
     }
 
+    // Trả về: BẢN SAO chỉ-đọc của lịch sử đặt giá (List.copyOf), để bên ngoài
+    // không sửa được danh sách gốc và không bị lỗi khi phiên thêm lượt mới.
     public List<Bid> getBidHistory() {
         bidLock.lock();
 
