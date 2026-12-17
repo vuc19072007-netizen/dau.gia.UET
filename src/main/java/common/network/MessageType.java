@@ -133,7 +133,7 @@ public enum MessageType {
     LOGIN_RESPONSE(Category.RESPONSE),
 
     /**
-     * Phản hồi thực hiện hành động thành công (tạo phiên, đặt giá, thanh toán, hủy phiên, đăng ký,...).
+     * Phản hồi thực hiện hành động thành công (tạo phiên, đặt giá, hủy phiên, đăng ký,...).
      * Status: "SUCCESS"
      * Payload: Dữ liệu kết quả tương ứng (Object)
      */
@@ -164,7 +164,7 @@ public enum MessageType {
 
     /**
      * Thông báo một phiên vừa được tạo hoặc vừa đổi trạng thái
-     * (OPEN -> RUNNING -> FINISHED -> PAID/CANCELED), để danh sách phiên trên
+     * (OPEN -> RUNNING -> PAID/FINISHED/CANCELED), để danh sách phiên trên
      * mọi client cập nhật ngay. Payload: AuctionDTO.
      */
     AUCTION_UPDATED_NOTIFICATION(Category.BROADCAST);

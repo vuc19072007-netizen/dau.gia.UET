@@ -35,8 +35,8 @@ import model.auction.AuctionStatus;
  * - Người khác đặt giá: server phát NEW_BID_NOTIFICATION, màn hình cập nhật giá,
  *   lịch sử và biểu đồ ngay, không cần tải lại.
  * - Đồng hồ đếm ngược chạy bằng Timeline mỗi giây trên luồng giao diện.
- * - Hết giờ hoặc phiên đóng: khóa nút đặt giá, hiện kết quả, người thắng thấy
- *   nút Thanh toán.
+ * - Hết giờ hoặc phiên đóng: khóa nút đặt giá, hiện kết quả. Có người thắng thì
+ *   server đã tự trừ tiền, màn hình tải lại số dư.
  */
 // [TIEU CHI 10 - MVC + DAO] Controller màn hình phiên đang diễn ra (View: live_auction.fxml).
 // [TIEU CHI 8 - Realtime] Cài AuctionEventListener để nhận cập nhật realtime.

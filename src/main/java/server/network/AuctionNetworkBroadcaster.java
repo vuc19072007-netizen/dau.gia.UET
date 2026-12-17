@@ -79,7 +79,7 @@ public class AuctionNetworkBroadcaster implements AuctionObserver {
     }
 
     /**
-     * Nhận sự kiện thay đổi trạng thái phiên đấu giá (OPEN -> RUNNING -> FINISHED/CANCELED).
+     * Nhận sự kiện thay đổi trạng thái phiên đấu giá (OPEN -> RUNNING -> PAID/FINISHED/CANCELED).
      */
     @Override
     public void onAuctionStatusChanged(Auction auction, AuctionStatus oldStatus, AuctionStatus newStatus) {
