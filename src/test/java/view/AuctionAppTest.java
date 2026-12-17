@@ -46,6 +46,7 @@ import service.AuctionManager;
  * trình, client JavaFX nối tới nó, test điền form và bấm nút như người dùng.
  * Trên máy không có màn hình (CI) cần chạy dưới xvfb-run.
  */
+// [TIEU CHI 12 - Unit Test] Test giao diện end-to-end (cần màn hình; CI dùng xvfb).
 class AuctionAppTest {
     private static final String PASSWORD = "password1";
     private static final long TIMEOUT_MS = 8000;

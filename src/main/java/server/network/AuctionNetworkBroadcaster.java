@@ -21,6 +21,8 @@ import model.user.Bidder;
  * đóng gói dữ liệu thành NetworkMessage tương ứng và yêu cầu AuctionServer phát sóng (Broadcast)
  * tới toàn bộ Client đang kết nối.
  */
+// [TIEU CHI 3 - Design Pattern] OBSERVER: observer cụ thể phía server.
+// [TIEU CHI 8 - Realtime] Biến sự kiện của Auction thành gói tin broadcast tới mọi client.
 public class AuctionNetworkBroadcaster implements AuctionObserver {
     private static final Logger LOGGER = Logger.getLogger(AuctionNetworkBroadcaster.class.getName());
 
@@ -37,6 +39,7 @@ public class AuctionNetworkBroadcaster implements AuctionObserver {
      * Nhận sự kiện có lượt đặt giá mới thành công từ phiên đấu giá.
      * Tạo thông điệp NEW_BID_NOTIFICATION và phát sóng cho toàn bộ Client.
      */
+    // [TIEU CHI 8 - Realtime] Có lượt đặt mới -> gửi NEW_BID_NOTIFICATION tới mọi client.
     @Override
     public void onNewBid(Auction auction, Bid bid) {
         if (auction == null || bid == null) {
@@ -55,6 +58,7 @@ public class AuctionNetworkBroadcaster implements AuctionObserver {
             );
 
             // Anti-sniping có thể vừa gia hạn phiên: gửi kèm giờ kết thúc mới.
+            // [TIEU CHI 15 - Anti-sniping] Gửi kèm giờ kết thúc mới để mọi máy thấy phiên được gia hạn.
             payload.setEndTime(auction.getEndTime());
             NetworkMessage message = NetworkMessage.createBroadcast(
                     MessageType.NEW_BID_NOTIFICATION,

@@ -27,6 +27,9 @@ import org.junit.jupiter.api.Test;
 /**
  * Test cho hai chức năng nâng cao của Auction: Auto-bidding và Anti-sniping.
  */
+// [TIEU CHI 12 - Unit Test] Test tính năng nâng cao.
+// [TIEU CHI 14 - Auto-Bidding] Test auto-bid.
+// [TIEU CHI 15 - Anti-sniping] Test anti-sniping.
 class AdvancedFeaturesTest {
     private Seller seller;
     private Bidder alice;

@@ -20,6 +20,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * Kiểm thử lưu/tải dữ liệu bằng Serialization.
  * Mục tiêu: sau khi khởi động lại, giá dẫn đầu và khoản giữ trong ví vẫn khớp.
  */
+// [TIEU CHI 12 - Unit Test] Test lưu/tải dữ liệu.
+// [TIEU CHI 10 - MVC + DAO] Kiểm tra DAO.
 class DataStoreTest {
 
     @TempDir

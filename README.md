@@ -13,6 +13,7 @@ Bài tập lớn môn Lập trình nâng cao (UET, HK II 2025–2026). Hệ th�
 7. [Giao thức mạng](#giao-thức-mạng)
 8. [Kiểm thử, Checkstyle và CI](#kiểm-thử-checkstyle-và-ci)
 9. [Cấu trúc thư mục](#cấu-trúc-thư-mục)
+10. [Bản đồ thang điểm](#bản-đồ-thang-điểm)
 
 ## Chức năng
 
@@ -209,3 +210,28 @@ src/main/java
 src/main/resources/view     *.fxml, styles.css
 src/test/java               JUnit 5
 ```
+
+## Bản đồ thang điểm
+
+Mỗi chỗ trong code ứng với một tiêu chí chấm đều có comment `[TIEU CHI số - tên]`.
+Trong IntelliJ, bấm **Ctrl + Shift + F** rồi gõ `TIEU CHI 7` để xem mọi chỗ xử lý đồng thời
+(thay số để xem tiêu chí khác).
+
+| Số | Tiêu chí | Điểm | Chỗ chính |
+|---|---|---|---|
+| 1 | Thiết kế lớp & cây kế thừa | 0.5 | `model/Entity`, `model/user/*`, `model/item/*`, `model/auction/Bid` |
+| 2 | OOP (đóng gói, kế thừa, đa hình, trừu tượng) | 1.0 | `Entity`, `User`, `Bidder`, `Item.getCategory()`, `Payable`, `Biddable` |
+| 3 | Design Patterns | 1.0 | Singleton `AuctionManager`; Factory Method `factory/*`; Observer `AuctionObserver`, `Auction`, `AuctionNetworkBroadcaster`; DTO |
+| 4 | Quản lý người dùng, sản phẩm | 1.0 | `AuctionManager` (register, login, addItem...), `ClientHandler`, Admin/Seller controller |
+| 5 | Chức năng đấu giá | 1.0 | `Auction` (placeBid, updateTime, payAuction, cancelAuction) |
+| 6 | Xử lý lỗi & ngoại lệ | 1.0 | `exception/*`, các hàm validate trong `Auction`, `ClientHandler`, `BaseController.describe` |
+| 7 | Xử lý đồng thời | 1.0 | `bidLock` trong `Auction`, ví `synchronized`, đồng hồ, thread pool server, luồng client |
+| 8 | Realtime update | 0.5 | `Auction.notifyObservers` -> `AuctionNetworkBroadcaster` -> `AuctionServer.broadcast` -> `AuctionClient` -> `LiveAuctionController.onNewBid` |
+| 9 | Kiến trúc Client-Server | 0.5 | `ServerLauncher`, `AuctionServer`, `ClientHandler`, `AuctionClient`, `NetworkMessage` |
+| 10 | MVC + DAO | 0.5 | `resources/view/*.fxml`, `client/controller/*`, `NavigationManager`, `persistence/DataStore` |
+| 11 | Maven, coding convention | 0.5 | `pom.xml`, `checkstyle.xml` |
+| 12 | Unit Test | 0.5 | `src/test/java/**` |
+| 13 | CI/CD | 0.5 | `.github/workflows/ci.yml` |
+| 14 | Auto-Bidding | 0.5 | `Auction.registerAutoBid`, `resolveAutoBids` |
+| 15 | Anti-sniping | 0.5 | `Auction.applyAntiSniping` |
+| 16 | Bid History Visualization | 0.5 | `LiveAuctionController` (LineChart), `live_auction.fxml` |

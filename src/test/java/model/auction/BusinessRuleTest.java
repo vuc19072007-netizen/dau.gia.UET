@@ -19,6 +19,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * Các ngoại lệ chuyên biệt phải được ném đúng loại để Server/GUI
  * có thể bắt và hiển thị lý do cho người dùng.
  */
+// [TIEU CHI 12 - Unit Test] Test quy tắc nghiệp vụ.
+// [TIEU CHI 6 - Xử lý lỗi & ngoại lệ] Kiểm tra đúng loại ngoại lệ được ném ra.
 class BusinessRuleTest {
 
     Seller seller;

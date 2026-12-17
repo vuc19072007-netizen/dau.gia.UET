@@ -82,6 +82,7 @@
             </ScrollPane>
             <VBox spacing="10" HBox.hgrow="ALWAYS">
                 <Label text="Diễn biến giá" styleClass="section-title"/>
+                <!-- [TIEU CHI 16 - Bid History Visualization] Biểu đồ diễn biến giá (View). Controller: LiveAuctionController. -->
                 <LineChart fx:id="priceChart" legendVisible="false" createSymbols="true"
                            animated="false" VBox.vgrow="ALWAYS" minHeight="220">
                     <xAxis><CategoryAxis label="Thời điểm"/></xAxis>

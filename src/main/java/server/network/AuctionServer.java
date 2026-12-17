@@ -21,6 +21,8 @@ import service.AuctionManager;
  * Quản lý ServerSocket, Thread Pool kết nối các Client, lưu danh sách ClientHandler hoạt động
  * và phân phối thông điệp phát sóng (Broadcast) theo thời gian thực (Realtime).
  */
+// [TIEU CHI 9 - Client-Server] Server TCP: nhận kết nối của các client.
+// [TIEU CHI 8 - Realtime] broadcast() gửi sự kiện tới mọi client đang kết nối.
 public class AuctionServer {
     private static final Logger LOGGER = Logger.getLogger(AuctionServer.class.getName());
 
@@ -29,6 +31,7 @@ public class AuctionServer {
     private final int port;
     private ServerSocket serverSocket;
     private final ExecutorService clientThreadPool;
+    // [TIEU CHI 7 - Đồng thời] CopyOnWriteArrayList: duyệt để broadcast an toàn trong lúc client khác vào/ra.
     private final List<ClientHandler> connectedClients = new CopyOnWriteArrayList<>();
     private final AuctionNetworkBroadcaster broadcaster;
 
@@ -43,6 +46,7 @@ public class AuctionServer {
         this.port = port;
         // Dùng CachedThreadPool để tự động mở rộng theo số lượng Client kết nối
         // và tái sử dụng các Thread đã giải phóng.
+        // [TIEU CHI 7 - Đồng thời] Thread pool: mỗi client được phục vụ trên một luồng riêng.
         this.clientThreadPool = Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r);
             t.setName("client-handler-" + t.threadId());
@@ -69,12 +73,14 @@ public class AuctionServer {
             attachAuction(auction);
         }
 
+        // [TIEU CHI 9 - Client-Server] Mở cổng lắng nghe trên mọi địa chỉ mạng của máy (máy khác vào bằng IP LAN).
         serverSocket = new ServerSocket(port);
         running = true;
 
         LOGGER.info(() -> "AuctionServer đã khởi động thành công trên cổng: " + port);
 
         // Luồng chấp nhận kết nối từ Client (Acceptor Loop)
+        // [TIEU CHI 7 - Đồng thời] Luồng riêng 'server-acceptor' chờ client mới.
         acceptorThread = new Thread(this::listenForClients, "server-acceptor");
         acceptorThread.setDaemon(true);
         acceptorThread.start();
@@ -83,6 +89,7 @@ public class AuctionServer {
     private void listenForClients() {
         while (running && !serverSocket.isClosed()) {
             try {
+                // [TIEU CHI 9 - Client-Server] Chờ và nhận một client kết nối.
                 Socket clientSocket = serverSocket.accept();
                 LOGGER.info(() -> "Client mới kết nối từ: " + clientSocket.getRemoteSocketAddress());
 
@@ -149,6 +156,7 @@ public class AuctionServer {
      *
      * @param message Gói tin NetworkMessage cần gửi
      */
+    // [TIEU CHI 8 - Realtime] Gửi một thông báo tới TẤT CẢ client.
     public void broadcast(NetworkMessage message) {
         broadcast(message, null);
     }
@@ -201,6 +209,8 @@ public class AuctionServer {
      */
     public void attachAuction(Auction auction) {
         if (auction != null && broadcaster != null) {
+            // [TIEU CHI 3 - Design Pattern] OBSERVER: gắn observer mạng vào phiên.
+            // [TIEU CHI 8 - Realtime] Từ đây mọi lượt đặt giá của phiên được phát tới client.
             auction.addObserver(broadcaster);
         }
     }

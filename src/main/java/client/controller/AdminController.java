@@ -17,6 +17,8 @@ import model.auction.AuctionStatus;
  * Màn hình quản trị: xem mọi tài khoản, khóa/mở khóa, hủy phiên đấu giá.
  * Server chỉ chấp nhận các yêu cầu này từ tài khoản Admin.
  */
+// [TIEU CHI 10 - MVC + DAO] Controller màn hình quản trị (View: admin.fxml).
+// [TIEU CHI 4 - Quản lý người dùng, sản phẩm] Admin xem, khóa, mở khóa tài khoản.
 public class AdminController extends BaseController {
     @FXML
     private TableView<UserDTO> userTable;

@@ -35,10 +35,13 @@ import persistence.DataStore;
  * <p>
  * final: không lớp nào kế thừa được, tránh tạo lớp con phá vỡ Singleton.
  */
+// [TIEU CHI 3 - Design Pattern] SINGLETON: cả server chỉ có một AuctionManager (xem instance, constructor private, getInstance).
+// [TIEU CHI 4 - Quản lý người dùng, sản phẩm] Nơi quản lý người dùng và sản phẩm (register, login, addItem, updateItem, removeItem...).
 public final class AuctionManager {
 
     // Một đối tượng dùng chung được tạo khi lớp khởi tạo.
     // (Eager initialization: JVM tạo sẵn lúc nạp lớp -> an toàn đa luồng, không cần synchronized.)
+    // [TIEU CHI 3 - Design Pattern] SINGLETON (1/3): đối tượng duy nhất, tạo sẵn khi nạp lớp (eager).
     private static final AuctionManager instance =
             new AuctionManager();
 
@@ -62,6 +65,8 @@ public final class AuctionManager {
      * Trả về : không.
      * synchronized khóa manager, ngăn hai nơi cùng tạo hai đồng hồ.
      */
+    // [TIEU CHI 7 - Đồng thời] Luồng nền 'auction-clock' chạy mỗi 100 ms (ScheduledExecutorService).
+    // [TIEU CHI 5 - Chức năng đấu giá] Phiên tự mở/đóng đúng giờ nhờ đồng hồ này.
     public synchronized void startClock() {
         if (clock != null && !clock.isShutdown()) {
             return;
@@ -142,6 +147,7 @@ public final class AuctionManager {
      * Ba danh sách nằm trong MỘT lần ghi nên một sản phẩm vừa ở kho vừa ở phiên
      * vẫn là cùng một đối tượng sau khi tải lại.
      */
+    // [TIEU CHI 10 - MVC + DAO] DAO: lưu toàn bộ dữ liệu qua DataStore.
     public synchronized void saveTo(DataStore store) {
         if (store == null) {
             throw new IllegalArgumentException(
@@ -198,6 +204,7 @@ public final class AuctionManager {
     // ===================== SINGLETON =====================
 
     // Constructor private: ngăn các lớp khác gọi new AuctionManager().
+    // [TIEU CHI 3 - Design Pattern] SINGLETON (2/3): constructor private, bên ngoài không new được.
     private AuctionManager() {
     }
 
@@ -207,6 +214,7 @@ public final class AuctionManager {
      * Singleton chỉ đảm bảo có một manager; an toàn đa luồng của dữ liệu
      * được cung cấp riêng bởi synchronized/ReentrantLock, không tự có từ Singleton.
      */
+    // [TIEU CHI 3 - Design Pattern] SINGLETON (3/3): cách duy nhất để lấy manager.
     public static AuctionManager getInstance() {
         return instance;
     }
@@ -225,6 +233,7 @@ public final class AuctionManager {
      *          hoặc sản phẩm đang ở phiên khác chưa xong.
      * Tạo đối tượng phiên và đăng ký vào manager.
      */
+    // [TIEU CHI 5 - Chức năng đấu giá] Người bán tạo phiên đấu giá.
     public Auction createAuction(
             Item item,
             Seller seller,
@@ -362,6 +371,7 @@ public final class AuctionManager {
      *   bằng IllegalArgumentException.
      * Trả về sản phẩm vừa tạo để server gửi lại cho giao diện.
      */
+    // [TIEU CHI 4 - Quản lý người dùng, sản phẩm] Người bán thêm sản phẩm.
     public synchronized Item addItem(
             Seller seller,
             ItemType type,
@@ -379,6 +389,7 @@ public final class AuctionManager {
         }
 
         // FACTORY METHOD: chọn nhà máy theo loại, nhà máy tạo đúng lớp con.
+        // [TIEU CHI 3 - Design Pattern] FACTORY METHOD - CHỖ DÙNG: manager không biết lớp con cụ thể, nhà máy tự tạo.
         Item item = ItemFactory.getFactory(type)
                 .createItem(name, startingPrice);
 
@@ -439,6 +450,7 @@ public final class AuctionManager {
      * Làm gì : requireEditableItem() kiểm tra quyền + sản phẩm không bận, rồi mới sửa.
      * Trả về : không. Không đủ điều kiện thì ném lỗi và sản phẩm giữ nguyên.
      */
+    // [TIEU CHI 4 - Quản lý người dùng, sản phẩm] Sửa sản phẩm (chỉ chủ sở hữu, sản phẩm không đang đấu giá).
     public synchronized void updateItem(
             User actor,
             String itemId,
@@ -455,6 +467,7 @@ public final class AuctionManager {
      * Điều kiện giống hệt sửa sản phẩm (đúng chủ, sản phẩm không bận).
      * Trả về: không.
      */
+    // [TIEU CHI 4 - Quản lý người dùng, sản phẩm] Xóa sản phẩm (điều kiện như sửa).
     public synchronized void removeItem(User actor, String itemId) {
         Item item = requireEditableItem(actor, itemId);
         items.remove(item);
@@ -520,6 +533,7 @@ public final class AuctionManager {
      *   người đăng ký cùng một số cùng lúc thì chỉ một người thành công.
      * Trả về tài khoản vừa tạo.
      */
+    // [TIEU CHI 4 - Quản lý người dùng, sản phẩm] Đăng ký tài khoản; chặn tự đăng ký ADMIN.
     public synchronized User register(
             String role,
             String name,
@@ -558,6 +572,7 @@ public final class AuctionManager {
      * Admin.banUser()/unBanUser() trên từng tài khoản.
      * Ném lỗi: IllegalArgumentException nếu actor không phải Admin đang hoạt động.
      */
+    // [TIEU CHI 4 - Quản lý người dùng, sản phẩm] Admin xem danh sách tài khoản.
     public synchronized List<User> getAllUsers(User actor) {
         // instanceof: kiểm tra kiểu THẬT của đối tượng lúc chạy (đa hình).
         if (!(actor instanceof Admin) || !actor.isActive()) {
@@ -651,6 +666,7 @@ public final class AuctionManager {
      *          IllegalStateException nếu tài khoản bị admin khóa.
      * Thông báo sai chung "số điện thoại hoặc mật khẩu" để không lộ số nào đã đăng ký.
      */
+    // [TIEU CHI 4 - Quản lý người dùng, sản phẩm] Đăng nhập bằng số điện thoại + mật khẩu; tài khoản bị khóa không vào được.
     public synchronized User login(
             String phoneNumber,
             String password) {

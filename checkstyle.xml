@@ -7,6 +7,7 @@
   Cấu hình Checkstyle cho dự án Online-Auction-System.
   Giữ nhẹ nhàng để không phá vỡ code hiện có, chỉ kiểm tra các quy tắc cơ bản.
 -->
+<!-- [TIEU CHI 11 - Maven & coding convention] Coding convention: các quy tắc Checkstyle của nhóm. -->
 <module name="Checker">
     <property name="charset" value="UTF-8"/>
     <property name="severity" value="warning"/>

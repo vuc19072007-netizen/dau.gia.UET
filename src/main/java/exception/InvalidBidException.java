@@ -7,6 +7,7 @@ package exception;
  * người đặt không hợp lệ, hoặc vi phạm quy tắc đấu giá.
  * Server/GUI bắt ngoại lệ này để hiển thị lý do cho người dùng.
  */
+// [TIEU CHI 6 - Xử lý lỗi & ngoại lệ] Ngoại lệ riêng: lượt đặt giá không hợp lệ (kế thừa IllegalArgumentException).
 public class InvalidBidException extends IllegalArgumentException {
 
     private static final long serialVersionUID = 1L;

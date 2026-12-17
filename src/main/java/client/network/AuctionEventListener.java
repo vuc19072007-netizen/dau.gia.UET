@@ -8,6 +8,8 @@ import common.network.payload.BidNotificationPayload;
  * Interface lắng nghe các sự kiện phát sóng theo thời gian thực (Realtime Broadcast)
  * từ Server tới Client qua kết nối Socket.
  */
+// [TIEU CHI 3 - Design Pattern] OBSERVER phía client: màn hình cài interface này để nhận sự kiện.
+// [TIEU CHI 8 - Realtime] Nhận lượt đặt mới / phiên đóng / phiên đổi trạng thái.
 public interface AuctionEventListener {
 
     /**

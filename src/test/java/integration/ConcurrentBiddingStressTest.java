@@ -32,6 +32,8 @@ import service.AuctionManager;
  * - mỗi mức giá chỉ được chấp nhận tối đa một lần (không lost update);
  * - chỉ người dẫn đầu còn bị giữ tiền, đúng bằng giá hiện tại.
  */
+// [TIEU CHI 12 - Unit Test] Test tải: 50 client socket thật cùng đặt giá.
+// [TIEU CHI 7 - Đồng thời] Chứng minh xử lý đồng thời đúng (CountDownLatch thả 50 luồng cùng lúc).
 class ConcurrentBiddingStressTest {
     private static final int CLIENTS = 50;
     private static final String PASSWORD = "password1";

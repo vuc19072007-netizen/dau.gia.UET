@@ -9,6 +9,8 @@ import model.user.Bidder;
  * Nhờ interface này, Auction không cần biết gì về mạng hay giao diện.
  * Các hàm được gọi SAU khi Auction đã mở bidLock.
  */
+// [TIEU CHI 3 - Design Pattern] OBSERVER: interface người theo dõi phiên.
+// [TIEU CHI 8 - Realtime] Nguồn của cập nhật realtime: Auction gọi các hàm này khi có sự kiện.
 public interface AuctionObserver {
     // Có lượt đặt giá mới (đặt tay hoặc auto-bid). bid = lượt vừa được ghi nhận.
     void onNewBid(Auction auction, Bid bid);

@@ -7,6 +7,8 @@ import java.time.LocalDateTime;
 /**
  * Payload cho NEW_BID_NOTIFICATION (Server broadcast đến toàn bộ Client khi có lượt đặt giá mới).
  */
+// [TIEU CHI 8 - Realtime] Nội dung thông báo lượt đặt giá mới gửi tới mọi client.
+// [TIEU CHI 15 - Anti-sniping] Mang theo endTime mới khi phiên được gia hạn.
 public class BidNotificationPayload implements Serializable {
     private static final long serialVersionUID = 1L;
 

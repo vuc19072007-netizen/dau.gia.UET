@@ -35,6 +35,8 @@ import model.auction.AuctionStatus;
  * Sự kiện đến trên luồng mạng nên phải chuyển sang luồng giao diện bằng
  * Platform.runLater() rồi mới sửa bảng.
  */
+// [TIEU CHI 10 - MVC + DAO] Controller danh sách phiên (View: auction_list.fxml).
+// [TIEU CHI 8 - Realtime] Tự cập nhật danh sách khi server báo phiên đổi trạng thái.
 public class AuctionListController extends BaseController implements AuctionEventListener {
     private static final String ALL_CATEGORIES = "Mọi loại";
     private static final String ALL_STATUSES = "Mọi trạng thái";

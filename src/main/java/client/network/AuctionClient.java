@@ -31,6 +31,7 @@ import common.network.payload.*;
  * - Nếu là gói Broadcast (NEW_BID_NOTIFICATION, AUCTION_CLOSED_NOTIFICATION): kích hoạt callback
  *   cho danh sách AuctionEventListener (Observer Pattern phía Client).
  */
+// [TIEU CHI 9 - Client-Server] Phía CLIENT của kết nối socket: gửi yêu cầu, nhận phản hồi và broadcast.
 public class AuctionClient {
     private static final Logger LOGGER = Logger.getLogger(AuctionClient.class.getName());
 
@@ -66,6 +67,7 @@ public class AuctionClient {
             return;
         }
 
+        // [TIEU CHI 9 - Client-Server] Kết nối tới server theo host (IP) và port.
         socket = new Socket(host, port);
 
         // Khởi tạo ObjectOutputStream trước, flush rồi mới tạo ObjectInputStream
@@ -75,6 +77,8 @@ public class AuctionClient {
 
         connected = true;
 
+        // [TIEU CHI 7 - Đồng thời] Luồng nền 'client-network-listener' đọc mọi gói tin từ server.
+        // [TIEU CHI 8 - Realtime] Nhờ luồng này client nhận được broadcast bất cứ lúc nào.
         listenerThread = new Thread(this::listenForServerMessages, "client-network-listener");
         listenerThread.setDaemon(true);
         listenerThread.start();
@@ -115,6 +119,8 @@ public class AuctionClient {
         disconnect();
     }
 
+    // [TIEU CHI 8 - Realtime] Chuyển broadcast tới các màn hình đang nghe.
+    // [TIEU CHI 3 - Design Pattern] OBSERVER phía client: gọi AuctionEventListener.
     private void handleBroadcast(NetworkMessage message) {
         MessageType type = message.getType();
         Object payload = message.getPayload();
@@ -139,6 +145,8 @@ public class AuctionClient {
     /**
      * Gửi yêu cầu lên Server và đợi phản hồi đồng bộ trong thời gian giới hạn.
      */
+    // [TIEU CHI 9 - Client-Server] Gửi yêu cầu và chờ phản hồi (tối đa 5 giây).
+    // [TIEU CHI 7 - Đồng thời] Ghi trong synchronized(writeLock); chờ bằng CompletableFuture.
     public NetworkMessage sendRequest(NetworkMessage request, long timeoutSeconds) throws Exception {
         if (!connected || socket.isClosed()) {
             throw new IOException("Client chưa kết nối tới Server");

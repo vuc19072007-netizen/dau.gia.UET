@@ -38,6 +38,8 @@ import model.auction.AuctionStatus;
  * - Hết giờ hoặc phiên đóng: khóa nút đặt giá, hiện kết quả, người thắng thấy
  *   nút Thanh toán.
  */
+// [TIEU CHI 10 - MVC + DAO] Controller màn hình phiên đang diễn ra (View: live_auction.fxml).
+// [TIEU CHI 8 - Realtime] Cài AuctionEventListener để nhận cập nhật realtime.
 public class LiveAuctionController extends BaseController implements AuctionEventListener {
     @FXML
     private Label titleLabel;
@@ -87,6 +89,7 @@ public class LiveAuctionController extends BaseController implements AuctionEven
     private Button cancelButton;
     @FXML
     private Label messageLabel;
+    // [TIEU CHI 16 - Bid History Visualization] Biểu đồ đường diễn biến giá (khai báo trong live_auction.fxml).
     @FXML
     private LineChart<String, Number> priceChart;
     @FXML
@@ -193,6 +196,7 @@ public class LiveAuctionController extends BaseController implements AuctionEven
     }
 
     // Biểu đồ: điểm đầu là giá khởi điểm, mỗi lượt đặt thêm một điểm.
+    // [TIEU CHI 16 - Bid History Visualization] Vẽ lại biểu đồ từ toàn bộ lịch sử khi mở màn hình.
     private void rebuildChart() {
         series.getData().clear();
         series.getData().add(new XYChart.Data<>("Khởi điểm", auction.getStartingPrice()));
@@ -201,6 +205,7 @@ public class LiveAuctionController extends BaseController implements AuctionEven
         }
     }
 
+    // [TIEU CHI 16 - Bid History Visualization] Thêm một điểm vào biểu đồ cho mỗi lượt đặt giá.
     private void addChartPoint(BidDTO bid) {
         // Thêm số thứ tự để hai lượt cùng một giây vẫn là hai điểm riêng.
         String label = Formats.time(bid.getTime()) + " #" + series.getData().size();
@@ -254,6 +259,7 @@ public class LiveAuctionController extends BaseController implements AuctionEven
         cancelButton.setManaged(canCancel);
     }
 
+    // [TIEU CHI 5 - Chức năng đấu giá] Người dùng bấm 'Đặt giá' -> gửi yêu cầu lên server.
     @FXML
     private void placeBid() {
         BigDecimal amount;
@@ -270,6 +276,7 @@ public class LiveAuctionController extends BaseController implements AuctionEven
         }, messageLabel);
     }
 
+    // [TIEU CHI 14 - Auto-Bidding] Người dùng bật đấu giá tự động.
     @FXML
     private void enableAutoBid() {
         BigDecimal max;
@@ -323,6 +330,8 @@ public class LiveAuctionController extends BaseController implements AuctionEven
 
     // ===================== Sự kiện realtime (luồng mạng) =====================
 
+    // [TIEU CHI 8 - Realtime] Nhận lượt đặt mới từ server -> Platform.runLater cập nhật giá, lịch sử, biểu đồ.
+    // [TIEU CHI 16 - Bid History Visualization] Thêm điểm mới vào biểu đồ (addChartPoint).
     @Override
     public void onNewBid(BidNotificationPayload bid) {
         if (!bid.getAuctionId().equals(auctionId)) {
@@ -339,6 +348,7 @@ public class LiveAuctionController extends BaseController implements AuctionEven
             auction.setCurrentPrice(bid.getNewCurrentPrice());
             auction.setHighestBidderId(bid.getBidderId());
             auction.setHighestBidderName(bid.getBidderName());
+            // [TIEU CHI 15 - Anti-sniping] Phiên được gia hạn -> hiện giờ đóng mới kèm '(đã gia hạn)'.
             if (bid.getEndTime() != null && !bid.getEndTime().equals(auction.getEndTime())) {
                 auction.setEndTime(bid.getEndTime());
                 timeLabel.setText("Mở: " + Formats.dateTime(auction.getStartTime())

@@ -23,6 +23,7 @@ public class ClientSession {
     private final int port;
     private AuctionClient client;
 
+    // [TIEU CHI 7 - Đồng thời] Luồng nền 'client-requests': gọi mạng không làm treo giao diện.
     private final ExecutorService network = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "client-requests");
         thread.setDaemon(true);
@@ -42,6 +43,7 @@ public class ClientSession {
         network.submit(() -> {
             try {
                 T result = work.call();
+                // [TIEU CHI 7 - Đồng thời] Đưa kết quả về luồng giao diện JavaFX (chỉ luồng đó được sửa giao diện).
                 Platform.runLater(() -> onSuccess.accept(result));
             } catch (Exception error) {
                 Platform.runLater(() -> onError.accept(error));

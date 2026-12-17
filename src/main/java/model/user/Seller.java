@@ -9,6 +9,8 @@ import exception.InsufficientFundsException;
  * Tiền bán được cộng vào đây khi người thắng thanh toán (Auction.payAuction -> deposit).
  * Mọi hàm ví đều synchronized: Auction khóa ví người bán khi chuyển tiền.
  */
+// [TIEU CHI 1 - Thiết kế lớp & cây kế thừa] Seller kế thừa User.
+// [TIEU CHI 2 - OOP] Inheritance + Abstraction (cài interface Payable theo cách riêng của người bán).
 public class Seller extends User implements Payable {
     private BigDecimal balance;
 

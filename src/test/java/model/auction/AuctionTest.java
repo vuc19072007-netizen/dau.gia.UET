@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.*;
 
+// [TIEU CHI 12 - Unit Test] Test luật đặt giá, giữ tiền, thanh toán, hủy phiên.
 class AuctionTest {
     Seller seller;
     Bidder a, b;

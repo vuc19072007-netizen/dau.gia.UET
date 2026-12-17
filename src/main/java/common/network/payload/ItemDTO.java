@@ -33,6 +33,7 @@ public class ItemDTO implements Serializable {
         ItemDTO dto = new ItemDTO();
         dto.id = item.getId();
         dto.name = item.getName();
+        // [TIEU CHI 2 - OOP] Polymorphism: biến kiểu Item, lúc chạy Java gọi đúng getCategory() của lớp con thật.
         dto.category = item.getCategory();
         dto.description = item.getDescription();
         dto.startingPrice = item.getStartingPrice();

@@ -1,5 +1,6 @@
 package model.item;
 import java.math.BigDecimal;
+// [TIEU CHI 1 - Thiết kế lớp & cây kế thừa] Vehicle kế thừa Item.
 public class Vehicle extends Item {
     private String manufacturer;
     private int yearMade;
@@ -22,6 +23,7 @@ public class Vehicle extends Item {
         this.yearMade = yearMade;
     }
     
+    // [TIEU CHI 2 - OOP] Polymorphism (overriding): Vehicle trả "Vehicle".
     @Override
     public String getCategory() {
         return "Vehicle";

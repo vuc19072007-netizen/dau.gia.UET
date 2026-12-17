@@ -39,6 +39,8 @@ import service.AuctionManager;
  * Test các loại thông điệp mở rộng: ví, sản phẩm, quản trị, chi tiết phiên,
  * đấu giá tự động và thông báo realtime. Chạy qua server và client thật.
  */
+// [TIEU CHI 12 - Unit Test] Test giao thức mạng.
+// [TIEU CHI 9 - Client-Server] Client-server thật qua socket, kiểm tra phân quyền.
 class ServerProtocolTest {
     private static final String PASSWORD = "password1";
 

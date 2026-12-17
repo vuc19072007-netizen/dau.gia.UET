@@ -45,6 +45,9 @@ import server.network.AuctionServer;
  * reset và lưu/tải dữ liệu (tuần 10).
  * AuctionManager là Singleton nên mỗi test gọi reset() trước và sau khi chạy.
  */
+// [TIEU CHI 12 - Unit Test] Test AuctionManager.
+// [TIEU CHI 4 - Quản lý người dùng, sản phẩm] Đăng ký, sản phẩm, phân quyền.
+// [TIEU CHI 5 - Chức năng đấu giá] Đồng hồ tự mở/đóng phiên.
 class AuctionManagerTest {
 
     AuctionManager manager;

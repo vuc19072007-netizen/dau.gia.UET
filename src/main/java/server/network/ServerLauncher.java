@@ -33,6 +33,7 @@ import service.AuctionManager;
 public class ServerLauncher {
     private static final Logger LOGGER = Logger.getLogger(ServerLauncher.class.getName());
 
+    // [TIEU CHI 9 - Client-Server] Điểm khởi động SERVER (cổng mặc định 8888).
     public static void main(String[] args) {
         int port = AuctionServer.DEFAULT_PORT;
         if (args.length > 0) {
@@ -48,6 +49,7 @@ public class ServerLauncher {
         System.out.println("=================================================");
 
         DataStore store = new DataStore();
+        // [TIEU CHI 10 - MVC + DAO] DAO: tải dữ liệu từ file, không có thì nạp dữ liệu mẫu.
         loadOrSeed(store);
 
         AuctionServer server = new AuctionServer(port);

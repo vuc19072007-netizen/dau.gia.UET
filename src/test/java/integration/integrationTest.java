@@ -30,6 +30,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * 4. Kiểm tra sau khi kết thúc: giá cao nhất đúng, người thắng đúng,
  *    tổng tiền khóa của người thắng khớp, không ai bị trừ tiền sai.
  */
+// [TIEU CHI 12 - Unit Test] Test tích hợp.
+// [TIEU CHI 7 - Đồng thời] Nhiều luồng đặt giá cùng lúc, không vượt số dư.
 class IntegrationTest {
 
     static BigDecimal money(long value) {

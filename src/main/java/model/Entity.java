@@ -10,10 +10,13 @@ import java.util.UUID;
  * abstract: không tạo được "new Entity()", chỉ tạo các lớp con cụ thể.
  * implements Serializable: mọi lớp con tự động ghi ra file được (DataStore).
  */
+// [TIEU CHI 1 - Thiết kế lớp & cây kế thừa] Gốc cây kế thừa: Entity -> User -> Bidder/Seller/Admin; Entity -> Item -> Art/Electronics/Vehicle; Entity -> Bid.
+// [TIEU CHI 2 - OOP] Abstraction: lớp trừu tượng, không new Entity() được, chỉ tạo lớp con.
 public abstract class Entity implements Serializable {
     private static final long serialVersionUID = 1L;
 
     // final: gán một lần trong constructor, không bao giờ đổi (đóng gói + an toàn đa luồng).
+    // [TIEU CHI 2 - OOP] Encapsulation: trường private final, bên ngoài chỉ đọc qua getId().
     private final String id;
     private final LocalDateTime createdAt;
     // Có thể đổi mỗi khi đối tượng bị sửa -> đọc/ghi qua hàm synchronized.

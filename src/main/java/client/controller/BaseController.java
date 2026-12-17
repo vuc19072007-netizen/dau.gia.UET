@@ -20,6 +20,8 @@ import javafx.scene.control.Label;
  * Controller chỉ đọc dữ liệu từ View, gọi server qua AuctionClient và đổ kết quả
  * ngược lên View. Luật nghiệp vụ (giá hợp lệ, đủ tiền...) nằm ở server.
  */
+// [TIEU CHI 10 - MVC + DAO] MVC: lớp cha của mọi Controller.
+// [TIEU CHI 2 - OOP] Abstraction + Inheritance: 6 controller kế thừa lớp trừu tượng này.
 public abstract class BaseController {
     protected NavigationManager navigation;
     protected ClientSession session;
@@ -65,6 +67,7 @@ public abstract class BaseController {
         }, messageLabel);
     }
 
+    // [TIEU CHI 6 - Xử lý lỗi & ngoại lệ] Client đổi lỗi kỹ thuật thành câu dễ hiểu để hiện lên màn hình.
     protected static String describe(Throwable error) {
         Throwable root = error;
         while (root.getCause() != null) {

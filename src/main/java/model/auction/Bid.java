@@ -11,6 +11,7 @@ import model.user.Bidder;
  * nên nhiều luồng đọc cùng lúc an toàn mà không cần khóa.
  * Auction tạo Bid trong placeBid()/recordBid(), lưu vào bidHistory và highestBid.
  */
+// [TIEU CHI 1 - Thiết kế lớp & cây kế thừa] Bid kế thừa Entity; bất biến (final, không setter).
 public class Bid extends Entity {
     // Người đặt giá.
     private final Bidder bidder;

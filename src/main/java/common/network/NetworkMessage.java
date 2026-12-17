@@ -12,6 +12,7 @@ import java.io.Serializable;
  * - String status: Trạng thái xử lý ("SUCCESS", "FAILED",...)
  * - String errorMessage: Thông điệp lỗi chi tiết khi xử lý thất bại
  */
+// [TIEU CHI 9 - Client-Server] Gói tin chung giữa client và server, gửi bằng Java Serialization.
 public class NetworkMessage implements Serializable {
     private static final long serialVersionUID = 1L;
 

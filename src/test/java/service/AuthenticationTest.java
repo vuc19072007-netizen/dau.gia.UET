@@ -4,6 +4,7 @@ import org.junit.jupiter.api.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
+// [TIEU CHI 12 - Unit Test] Test đăng nhập.
 class AuthenticationTest {
     static final AtomicInteger phone = new AtomicInteger(1000000000);
     AuctionManager manager;

@@ -36,6 +36,8 @@ import model.item.ItemStatus;
  * hủy phiên của mình. Server kiểm tra quyền chủ sở hữu và sản phẩm có đang trong
  * phiên hay không; controller chỉ gửi yêu cầu và hiển thị kết quả.
  */
+// [TIEU CHI 10 - MVC + DAO] Controller màn hình người bán (View: seller_dashboard.fxml).
+// [TIEU CHI 4 - Quản lý người dùng, sản phẩm] Thêm/sửa/xóa sản phẩm, tạo phiên.
 public class SellerDashboardController extends BaseController implements AuctionEventListener {
     @FXML
     private Label balanceLabel;

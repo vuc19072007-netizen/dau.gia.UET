@@ -31,6 +31,8 @@ import model.user.Bidder;
 import model.user.Seller;
 import service.AuctionManager;
 
+// [TIEU CHI 12 - Unit Test] Test server.
+// [TIEU CHI 8 - Realtime] Broadcast realtime khi có lượt đặt mới.
 class AuctionServerTest {
 
     private AuctionServer server;

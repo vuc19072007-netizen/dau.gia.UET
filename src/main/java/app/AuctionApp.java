@@ -15,6 +15,8 @@ import javafx.stage.Stage;
  * --host=192.168.1.10 --port=9000
  * hoặc thuộc tính hệ thống -Dauction.host=... -Dauction.port=...
  */
+// [TIEU CHI 10 - MVC + DAO] Điểm khởi động CLIENT JavaFX; mở màn hình đăng nhập.
+// [TIEU CHI 9 - Client-Server] Đọc host/port để kết nối server.
 public class AuctionApp extends Application {
     private ClientSession session;
     private NavigationManager navigation;

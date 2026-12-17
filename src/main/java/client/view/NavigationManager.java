@@ -20,6 +20,7 @@ import javafx.stage.Stage;
  * 3. Controller của màn hình cũ được gọi onHide() để gỡ listener mạng.
  * 4. Controller mới được gọi onShow(parameter), ví dụ mã phiên cần mở.
  */
+// [TIEU CHI 10 - MVC + DAO] MVC: nạp View (FXML) và nối với Controller.
 public class NavigationManager {
     public static final String LOGIN = "login.fxml";
     public static final String REGISTER = "register.fxml";
@@ -53,6 +54,7 @@ public class NavigationManager {
         }
 
         FXMLLoader loader = new FXMLLoader(location);
+        // [TIEU CHI 10 - MVC + DAO] Tạo Controller và tiêm NavigationManager + ClientSession vào.
         loader.setControllerFactory(this::createController);
 
         Parent root;

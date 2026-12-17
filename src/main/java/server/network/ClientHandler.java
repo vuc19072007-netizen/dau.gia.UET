@@ -37,6 +37,8 @@ import service.AuctionManager;
  *    bằng writeLock đồng bộ (synchronized) để tránh phân mảnh gói tin khi Server broadcast
  *    cùng lúc với phản hồi kết quả của luồng này.
  */
+// [TIEU CHI 9 - Client-Server] Phục vụ MỘT client: đọc yêu cầu, gọi AuctionManager/Auction, gửi phản hồi.
+// [TIEU CHI 7 - Đồng thời] Runnable: chạy trên một luồng của thread pool.
 public class ClientHandler implements Runnable {
     private static final Logger LOGGER = Logger.getLogger(ClientHandler.class.getName());
 
@@ -64,6 +66,7 @@ public class ClientHandler implements Runnable {
     public void run() {
         try {
             // Bước 1: Khởi tạo luồng tuần tự theo chuẩn Java Object Serialization
+            // [TIEU CHI 9 - Client-Server] Tạo luồng ghi trước + flush, rồi mới tạo luồng đọc (tránh hai bên chờ nhau).
             out = new ObjectOutputStream(socket.getOutputStream());
             out.flush(); // Bắt buộc flush để đẩy header sang Client trước khi Client tạo InputStream
             in = new ObjectInputStream(socket.getInputStream());
@@ -118,6 +121,7 @@ public class ClientHandler implements Runnable {
         MessageType type = message.getType();
 
         try {
+            // [TIEU CHI 9 - Client-Server] Phân loại yêu cầu theo MessageType và gọi hàm xử lý tương ứng.
             switch (type) {
                 case LOGIN_REQUEST -> handleLogin(message);
                 case LOGOUT_REQUEST -> handleLogout();
@@ -147,6 +151,7 @@ public class ClientHandler implements Runnable {
                     ));
                 }
             }
+        // [TIEU CHI 6 - Xử lý lỗi & ngoại lệ] Bắt mọi lỗi nghiệp vụ, gửi e.getMessage() về client dạng ACTION_FAILED (server không bị sập).
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, "Lỗi khi xử lý thông điệp " + type + ": " + e.getMessage(), e);
             // Gửi nguyên câu báo lỗi của nghiệp vụ (ví dụ "Giá đặt tối thiểu là 120")
@@ -160,6 +165,7 @@ public class ClientHandler implements Runnable {
     // Các hàm xử lý nghiệp vụ theo từng MessageType
     // ==========================================
 
+    // [TIEU CHI 4 - Quản lý người dùng, sản phẩm] Đăng nhập qua mạng; nhớ authenticatedUser cho kết nối này.
     private void handleLogin(NetworkMessage message) {
         String phone = null;
         String password = null;
@@ -202,6 +208,7 @@ public class ClientHandler implements Runnable {
         sendMessage(NetworkMessage.createSuccessResponse(MessageType.ACTION_SUCCESS, "Đăng xuất thành công"));
     }
 
+    // [TIEU CHI 4 - Quản lý người dùng, sản phẩm] Đăng ký qua mạng (gọi AuctionManager.register).
     private void handleRegister(NetworkMessage message) {
         Object payload = message.getPayload();
         if (!(payload instanceof RegisterRequestPayload regPayload)) {
@@ -323,6 +330,8 @@ public class ClientHandler implements Runnable {
         server.broadcast(NetworkMessage.createBroadcast(MessageType.AUCTION_UPDATED_NOTIFICATION, dto));
     }
 
+    // [TIEU CHI 5 - Chức năng đấu giá] Nhận lệnh đặt giá từ client -> gọi Auction.placeBid.
+    // [TIEU CHI 9 - Client-Server] Dùng tài khoản đã đăng nhập trên kết nối, không tin id do client gửi.
     private void handlePlaceBid(NetworkMessage message) {
         if (authenticatedUser == null) {
             sendMessage(NetworkMessage.createErrorResponse(
@@ -525,6 +534,7 @@ public class ClientHandler implements Runnable {
         ok(UserDTO.fromUser(bidder));
     }
 
+    // [TIEU CHI 14 - Auto-Bidding] Nhận yêu cầu bật auto-bid -> gọi Auction.registerAutoBid.
     private void handleSetAutoBid(NetworkMessage message) {
         Bidder bidder = requireBidder();
         if (bidder == null) {
@@ -585,6 +595,7 @@ public class ClientHandler implements Runnable {
         ok(items);
     }
 
+    // [TIEU CHI 4 - Quản lý người dùng, sản phẩm] Seller thêm sản phẩm qua mạng.
     private void handleAddItem(NetworkMessage message) {
         Seller seller = requireSeller();
         if (seller == null) {
@@ -658,6 +669,7 @@ public class ClientHandler implements Runnable {
     }
 
     // Khóa (active = false) hoặc mở khóa (active = true) một tài khoản.
+    // [TIEU CHI 4 - Quản lý người dùng, sản phẩm] Admin khóa / mở khóa tài khoản qua mạng.
     private void handleSetUserActive(NetworkMessage message, boolean active) {
         Admin admin = requireAdmin();
         if (admin == null) {
@@ -780,6 +792,7 @@ public class ClientHandler implements Runnable {
             return;
         }
 
+        // [TIEU CHI 7 - Đồng thời] Khóa ghi: luồng client và luồng broadcast không ghi chen vào cùng một socket.
         synchronized (writeLock) {
             if (out == null) {
                 return;

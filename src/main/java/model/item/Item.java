@@ -3,6 +3,8 @@ package model.item;
 import java.math.BigDecimal;
 import model.Entity;
 
+// [TIEU CHI 1 - Thiết kế lớp & cây kế thừa] Item kế thừa Entity; là lớp cha của Art, Electronics, Vehicle.
+// [TIEU CHI 2 - OOP] Abstraction: lớp trừu tượng.
 public abstract class Item extends Entity {
     // ID và thời gian tạo/cập nhật được kế thừa từ Entity.
     private String name;
@@ -102,6 +104,7 @@ public abstract class Item extends Entity {
     }
 
     // Các lớp con tự xác định loại sản phẩm.
+    // [TIEU CHI 2 - OOP] Abstraction + Polymorphism: hàm trừu tượng, mỗi lớp con BẮT BUỘC override (xem Art/Electronics/Vehicle).
     public abstract String getCategory();
 
     public boolean isValid() {

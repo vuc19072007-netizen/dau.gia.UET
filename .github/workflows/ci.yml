@@ -1,3 +1,5 @@
+# [TIEU CHI 13 - CI/CD] GitHub Actions: tự build + Checkstyle + test + JaCoCo mỗi lần push/PR vào main, dev.
+# [TIEU CHI 12 - Unit Test] Toàn bộ unit test chạy tại bước 'Build and test with Maven'.
 name: CI
 
 # Chạy khi mở/cập nhật Pull Request nhắm vào main hoặc dev,

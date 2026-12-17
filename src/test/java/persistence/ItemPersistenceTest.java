@@ -21,6 +21,7 @@ import service.AuctionManager;
  * Kho sản phẩm phải được lưu cùng người dùng và phiên: sản phẩm chưa lên phiên
  * không bị mất, sản phẩm đã lên phiên vẫn là cùng một đối tượng sau khi tải.
  */
+// [TIEU CHI 12 - Unit Test] Test sản phẩm còn sau khi khởi động lại.
 class ItemPersistenceTest {
     @TempDir
     Path tempDir;

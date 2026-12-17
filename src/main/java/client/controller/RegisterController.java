@@ -13,6 +13,8 @@ import javafx.scene.control.TextField;
  * Màn hình đăng ký. Kiểm tra nhanh ở client (thiếu dữ liệu, mật khẩu nhập lại sai);
  * luật đầy đủ (10 số, 8–15 ký tự, trùng số điện thoại) do server kiểm tra.
  */
+// [TIEU CHI 10 - MVC + DAO] Controller màn hình đăng ký (View: register.fxml).
+// [TIEU CHI 4 - Quản lý người dùng, sản phẩm] Đăng ký tài khoản.
 public class RegisterController extends BaseController {
     private static final String BIDDER = "Người mua (BIDDER)";
     private static final String SELLER = "Người bán (SELLER)";

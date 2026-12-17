@@ -22,7 +22,10 @@ import java.util.UUID;
  * Bị người khác vượt giá ở phiên A -> trả lại 30tr giữ -> khả dụng 50tr.
  * Thắng và thanh toán -> balance giảm 30tr, locked giảm 30tr.
  */
+// [TIEU CHI 1 - Thiết kế lớp & cây kế thừa] Bidder kế thừa User.
+// [TIEU CHI 2 - OOP] Inheritance (extends User) + Abstraction (cài 2 interface Payable, Biddable).
 public class Bidder extends User implements Payable, Biddable {
+    // [TIEU CHI 2 - OOP] Encapsulation: ví tiền private, chỉ đổi qua deposit/withdraw/reserveForAuction có kiểm tra.
     private BigDecimal balance;
     private BigDecimal lockedBalance; // số tiền cọc để đấu giá
     private BigDecimal maxBidLimit;   // mức giá tối đa tự động
@@ -57,6 +60,8 @@ public class Bidder extends User implements Payable, Biddable {
      *          (khi ném lỗi, ví KHÔNG bị thay đổi).
      * key được phiên giữ kín. total là tổng giá đặt, không phải phần tăng thêm.
      */
+    // [TIEU CHI 7 - Đồng thời] synchronized trên ví: một thời điểm chỉ một luồng sửa số dư người này.
+    // [TIEU CHI 6 - Xử lý lỗi & ngoại lệ] Thiếu tiền -> ném InsufficientFundsException, ví không bị đổi.
     public synchronized void reserveForAuction(UUID key, BigDecimal total) {
         if (key == null || total == null || total.signum() <= 0) {
             throw new IllegalArgumentException("Khoản giữ không hợp lệ");
@@ -131,6 +136,7 @@ public class Bidder extends User implements Payable, Biddable {
      * deposit() - NẠP tiền vào ví (cài đặt từ interface Payable).
      * Trả về: không. Số tiền <= 0 thì ném IllegalArgumentException.
      */
+    // [TIEU CHI 2 - OOP] Polymorphism (overriding): cài đặt hàm deposit của interface Payable.
     @Override
     public synchronized void deposit(BigDecimal amount) {
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
@@ -223,6 +229,7 @@ public class Bidder extends User implements Payable, Biddable {
     }
 
     // canAfford(amount) - OVERLOAD: Trả về true nếu amount > 0 và không vượt số dư khả dụng.
+    // [TIEU CHI 2 - OOP] Polymorphism (overloading): canAfford() và canAfford(amount).
     @Override
     public synchronized boolean canAfford(BigDecimal amount) {
         return amount != null

@@ -14,6 +14,8 @@ import model.auction.Bid;
  * Data Transfer Object (DTO) biểu diễn một phiên đấu giá để truyền tải an toàn
  * qua mạng mà không phụ thuộc vào các trường concurrency (ReentrantLock) hay danh sách Observer.
  */
+// [TIEU CHI 3 - Design Pattern] DTO: chỉ chở dữ liệu cần hiển thị qua mạng, không gửi nguyên đối tượng Auction.
+// [TIEU CHI 10 - MVC + DAO] Model phía client trong MVC.
 public class AuctionDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 

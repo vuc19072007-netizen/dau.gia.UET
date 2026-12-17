@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 
 import common.network.payload.*;
 
+// [TIEU CHI 12 - Unit Test] Test gói tin và serialization.
 class NetworkMessageTest {
 
     @Test

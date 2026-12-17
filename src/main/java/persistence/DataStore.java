@@ -23,6 +23,7 @@ import model.user.User;
  * Lớp này dùng một {@link SystemState} trung gian (implements Serializable)
  * để gom toàn bộ dữ liệu vào một file duy nhất.
  */
+// [TIEU CHI 10 - MVC + DAO] DAO: lớp duy nhất đọc/ghi dữ liệu ra file (auction-data.ser).
 public final class DataStore {
 
     /** Tên file mặc định lưu trong thư mục làm việc. */

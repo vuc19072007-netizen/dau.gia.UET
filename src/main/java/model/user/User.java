@@ -6,7 +6,10 @@ import model.Entity;
  * Kế thừa Entity (có id, thời gian tạo/sửa) và thêm thông tin đăng nhập.
  * Đóng gói: mọi trường private, chỉ đọc/ghi qua getter/setter có kiểm tra dữ liệu.
  */
+// [TIEU CHI 1 - Thiết kế lớp & cây kế thừa] User kế thừa Entity; là lớp cha của Bidder, Seller, Admin.
+// [TIEU CHI 2 - OOP] Inheritance + Abstraction: lớp trừu tượng, phần chung của mọi tài khoản viết một lần ở đây.
 public abstract class User extends Entity{
+    // [TIEU CHI 2 - OOP] Encapsulation: mọi trường private; setter có kiểm tra dữ liệu (validate...).
     private String name;
     private String phoneNumber;   // dùng làm tên đăng nhập, phải duy nhất
     private String password;
@@ -21,6 +24,7 @@ public abstract class User extends Entity{
     }
     //truyen id
     // Constructor 2 (OVERLOAD): dùng id có sẵn.
+    // [TIEU CHI 2 - OOP] Polymorphism (overloading): 2 constructor cùng tên, khác tham số.
     public User(String id,String name,String phoneNumber,String password,String address,String role){
         super(id);
         initializeUser(name,phoneNumber,password,address,role);

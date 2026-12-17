@@ -14,6 +14,8 @@ import javafx.scene.control.TextField;
  * Màn hình đăng nhập: kết nối server (nếu chưa), gửi số điện thoại và mật khẩu.
  * Thành công thì sang danh sách phiên; thất bại thì hiện lý do server trả về.
  */
+// [TIEU CHI 10 - MVC + DAO] Controller màn hình đăng nhập (View: login.fxml).
+// [TIEU CHI 4 - Quản lý người dùng, sản phẩm] Đăng nhập.
 public class LoginController extends BaseController {
     @FXML
     private TextField phoneField;
