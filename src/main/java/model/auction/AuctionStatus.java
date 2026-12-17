@@ -9,9 +9,9 @@ public enum AuctionStatus {
     OPEN,
     // Đang diễn ra: nhận đặt giá.
     RUNNING,
-    // Hết giờ: ngừng nhận giá; nếu có người thắng thì tiền vẫn giữ, chờ thanh toán.
+    // Hết giờ mà không ai đặt giá: sản phẩm UNSOLD. (Có người thắng thì đi thẳng sang PAID.)
     FINISHED,
-    // Người thắng đã thanh toán, tiền đã chuyển cho người bán. Trạng thái cuối.
+    // Hết giờ có người thắng: hệ thống tự trừ tiền đã khóa, chuyển cho người bán. Trạng thái cuối.
     PAID,
     // Bị hủy (người bán/admin hủy, hoặc bỏ lỡ cả khung giờ). Trạng thái cuối.
     CANCELED

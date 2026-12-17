@@ -101,7 +101,7 @@ class DataStoreTest {
     }
 
     @Test
-    void finishedAuctionStatusPersists() throws InterruptedException {
+    void paidAuctionStatusPersists() throws InterruptedException {
         DataStore store = newStore("finished.ser");
 
         Seller seller = new Seller("Seller", "0912345678", "password1", "HN");
@@ -123,7 +123,8 @@ class DataStoreTest {
 
         DataStore.SystemState loaded = store.load();
         Auction restored = loaded.getAuctions().get(0);
-        assertEquals(AuctionStatus.FINISHED, restored.getStatus());
+        // Có người thắng nên phiên đã tự thanh toán (PAID) trước khi lưu.
+        assertEquals(AuctionStatus.PAID, restored.getStatus());
         assertEquals("Bidder", restored.getHighestBid().getBidder().getName());
     }
 }

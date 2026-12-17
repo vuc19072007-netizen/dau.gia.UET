@@ -9,7 +9,7 @@ package common.network;
  * 2. Nhóm Response: Server phản hồi kết quả riêng cho Client tương ứng.
  * 3. Nhóm Broadcast: Server phát thông báo theo thời gian thực (Realtime) cho toàn bộ Client đang kết nối.
  */
-// [TIEU CHI 9 - Client-Server] Giao thức: 20 loại REQUEST, 3 loại RESPONSE, 3 loại BROADCAST.
+// [TIEU CHI 9 - Client-Server] Giao thức: 19 loại REQUEST, 3 loại RESPONSE, 3 loại BROADCAST.
 public enum MessageType {
 
     // ==========================================
@@ -51,12 +51,6 @@ public enum MessageType {
      * Payload: PlaceBidRequestPayload (auctionId, bidderId, amount)
      */
     PLACE_BID_REQUEST(Category.REQUEST),
-
-    /**
-     * Yêu cầu thanh toán phiên đấu giá đã thắng (dành cho Bidder thắng cuộc).
-     * Payload: String auctionId
-     */
-    PAY_AUCTION_REQUEST(Category.REQUEST),
 
     /**
      * Yêu cầu hủy phiên đấu giá và hoàn tiền (dành cho Seller sở hữu phiên hoặc Admin).

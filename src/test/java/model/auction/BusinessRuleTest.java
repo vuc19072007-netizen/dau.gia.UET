@@ -161,7 +161,7 @@ class BusinessRuleTest {
     }
 
     @Test
-    void paymentTwiceIsRejected() throws InterruptedException {
+    void automaticPaymentHappensOnce() throws InterruptedException {
         LocalDateTime nearEnd = LocalDateTime.now().plusSeconds(1);
         Auction timed = new Auction(new Art("Timed", money(100)), seller, money(10),
                 LocalDateTime.now().minusSeconds(1), nearEnd);
@@ -170,10 +170,13 @@ class BusinessRuleTest {
         while (LocalDateTime.now().isBefore(nearEnd)) {
             Thread.sleep(10);
         }
+        // Hết giờ: tự trừ tiền đã khóa của người thắng, chuyển cho người bán.
         timed.finishAuction();
-        timed.payAuction(a);
-        // Thanh toán lần hai phải bị từ chối.
-        assertThrows(AuctionStateException.class, () -> timed.payAuction(a));
         assertEquals(AuctionStatus.PAID, timed.getStatus());
+        assertEquals(0, a.getBalance().compareTo(money(890)));
+        assertEquals(0, seller.getBalance().compareTo(money(110)));
+        // Kết thúc lần hai phải bị từ chối, tiền không bị trừ thêm.
+        assertThrows(AuctionStateException.class, timed::finishAuction);
+        assertEquals(0, a.getBalance().compareTo(money(890)));
     }
 }

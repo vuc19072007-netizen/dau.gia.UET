@@ -253,14 +253,6 @@ public class AuctionClient {
     }
 
     /**
-     * Thanh toán phiên đấu giá đã thắng (dành cho Bidder).
-     */
-    public NetworkMessage payAuction(String auctionId) throws Exception {
-        NetworkMessage req = NetworkMessage.createRequest(MessageType.PAY_AUCTION_REQUEST, auctionId);
-        return sendRequest(req);
-    }
-
-    /**
      * Hủy phiên đấu giá và hoàn tiền (dành cho Seller/Admin).
      */
     public NetworkMessage cancelAuction(String auctionId) throws Exception {

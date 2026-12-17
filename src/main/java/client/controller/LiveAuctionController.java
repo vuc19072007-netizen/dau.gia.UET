@@ -84,8 +84,6 @@ public class LiveAuctionController extends BaseController implements AuctionEven
     @FXML
     private Label autoStatusLabel;
     @FXML
-    private Button payButton;
-    @FXML
     private Button cancelButton;
     @FXML
     private Label messageLabel;
@@ -246,14 +244,9 @@ public class LiveAuctionController extends BaseController implements AuctionEven
         autoOnButton.setDisable(!canBid);
         autoOffButton.setDisable(!canBid || auction.getMyAutoBidMax() == null);
 
-        boolean canPay = bidder && status == AuctionStatus.FINISHED && isMeLeading();
-        payButton.setVisible(canPay);
-        payButton.setManaged(canPay);
-
         boolean owner = user != null && user.isSeller() && user.getId().equals(auction.getSellerId());
         boolean admin = user != null && user.isAdmin();
-        boolean cancellable = status == AuctionStatus.OPEN || status == AuctionStatus.RUNNING
-                || (status == AuctionStatus.FINISHED && auction.getHighestBidderId() != null);
+        boolean cancellable = status == AuctionStatus.OPEN || status == AuctionStatus.RUNNING;
         boolean canCancel = (owner || admin) && cancellable;
         cancelButton.setVisible(canCancel);
         cancelButton.setManaged(canCancel);
@@ -300,15 +293,6 @@ public class LiveAuctionController extends BaseController implements AuctionEven
         request(() -> client().cancelAutoBid(auctionId), payload -> {
             showSuccess(messageLabel, String.valueOf(payload));
             loadDetail();
-        }, messageLabel);
-    }
-
-    @FXML
-    private void pay() {
-        request(() -> client().payAuction(auctionId), payload -> {
-            showSuccess(messageLabel, String.valueOf(payload));
-            loadDetail();
-            refreshProfile();
         }, messageLabel);
     }
 
@@ -371,7 +355,8 @@ public class LiveAuctionController extends BaseController implements AuctionEven
                     : closed.getWinnerId() == null
                         ? "Phiên kết thúc, không có người thắng."
                         : "Phiên kết thúc. Người thắng: " + closed.getWinnerName()
-                            + " với giá " + Formats.money(closed.getFinalPrice());
+                            + " với giá " + Formats.money(closed.getFinalPrice())
+                            + ". Đã tự trừ tiền và chuyển cho người bán.";
             showSuccess(messageLabel, result);
             refreshProfile();
         });

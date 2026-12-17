@@ -125,7 +125,8 @@ public class AuctionNetworkBroadcaster implements AuctionObserver {
                 winner != null ? winner.getName() : "Không có người thắng"
         ));
 
-        broadcastAuctionClosed(auction, AuctionStatus.FINISHED.name());
+        // Có người thắng thì phiên đã tự thanh toán (PAID); không ai đặt thì FINISHED.
+        broadcastAuctionClosed(auction, auction.getStatus().name());
     }
 
     private void broadcastAuctionClosed(Auction auction, String statusName) {

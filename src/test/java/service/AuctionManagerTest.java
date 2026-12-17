@@ -312,10 +312,12 @@ class AuctionManagerTest {
         auction.placeBid(bidder, money(150));
 
         assertTrue(ended.await(5, TimeUnit.SECONDS));
-        assertEquals(AuctionStatus.FINISHED, auction.getStatus());
+        assertEquals(AuctionStatus.PAID, auction.getStatus());
         assertSame(bidder, reportedWinner.get());
-        // Tiền người thắng vẫn bị giữ, chờ thanh toán.
-        assertEquals(0, bidder.getLockedBalance().compareTo(money(150)));
+        // Hết giờ tự thanh toán: tiền khóa về 0, ví còn 1000 - 150 = 850, người bán nhận 150.
+        assertEquals(0, bidder.getLockedBalance().signum());
+        assertEquals(0, bidder.getBalance().compareTo(money(850)));
+        assertEquals(0, seller.getBalance().compareTo(money(150)));
 
         // Đồng hồ vẫn chạy tiếp nhưng không báo kết thúc lần thứ hai.
         Thread.sleep(350);
