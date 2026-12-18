@@ -21,6 +21,15 @@ public class AuctionApp extends Application {
     private ClientSession session;
     private NavigationManager navigation;
 
+    /*
+     * start() - hàm JavaFX tự gọi khi cửa sổ ứng dụng sẵn sàng.
+     * Ai gọi : JavaFX, ngay sau launch() trong main().
+     * Nhận vào: stage - cửa sổ chính do JavaFX tạo.
+     * Làm gì : đọc host/port (tham số --host/--port, rồi -Dauction.host/port,
+     *          mặc định localhost:8888) -> tạo ClientSession (giữ kết nối) và
+     *          NavigationManager (chuyển màn hình) -> mở màn hình đăng nhập.
+     * Trả về : không. Chưa kết nối server ở đây; LoginController mới kết nối.
+     */
     @Override
     public void start(Stage stage) {
         String host = parameter("host", System.getProperty("auction.host", "localhost"));
@@ -36,6 +45,11 @@ public class AuctionApp extends Application {
         stage.show();
     }
 
+    /*
+     * parameter() - đọc một tham số dòng lệnh dạng --name=value.
+     * Ai gọi : start(), để lấy "host" và "port".
+     * Trả về : giá trị người dùng truyền vào; không có hoặc rỗng thì trả fallback.
+     */
     private String parameter(String name, String fallback) {
         if (getParameters() == null) {
             return fallback;
@@ -44,6 +58,11 @@ public class AuctionApp extends Application {
         return value == null || value.isBlank() ? fallback : value;
     }
 
+    /*
+     * stop() - JavaFX tự gọi khi đóng cửa sổ cuối cùng.
+     * Làm gì : NavigationManager.shutdown() gỡ listener của màn hình đang mở,
+     *          ClientSession.close() ngắt socket và dừng luồng nền.
+     */
     @Override
     public void stop() {
         if (navigation != null) {
@@ -54,14 +73,21 @@ public class AuctionApp extends Application {
         }
     }
 
+    // navigation() - trả NavigationManager; chỉ test giao diện (AuctionAppTest) dùng.
     public NavigationManager navigation() {
         return navigation;
     }
 
+    // session() - trả ClientSession đang dùng; dành cho test.
     public ClientSession session() {
         return session;
     }
 
+    /*
+     * main() - điểm vào chuẩn của ứng dụng JavaFX.
+     * Ai gọi : Launcher.main() (chạy trong IDE) hoặc javafx-maven-plugin (mvn javafx:run).
+     * Làm gì : launch(args) khởi động JavaFX, JavaFX sẽ gọi start().
+     */
     public static void main(String[] args) {
         launch(args);
     }

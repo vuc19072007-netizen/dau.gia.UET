@@ -42,9 +42,16 @@ public class AuctionDTO implements Serializable {
     private BigDecimal myAutoBidMax;
     private String itemDetails;
 
+    // Constructor rỗng; fromAuction() tạo bằng hàm này rồi set từng trường.
     public AuctionDTO() {
     }
 
+    /*
+     * fromAuction() - chép phiên (model, có khóa, observer...) sang DTO gọn để gửi qua mạng.
+     * Ai gọi : ClientHandler.handleGetAuctions (danh sách), AuctionNetworkBroadcaster
+     *          (AUCTION_UPDATED), detailOf(). Không gửi thẳng Auction vì nó chứa ReentrantLock,
+     *          ví tiền người khác, observer mạng...
+     */
     public static AuctionDTO fromAuction(Auction auction) {
         if (auction == null) {
             return null;
@@ -120,150 +127,187 @@ public class AuctionDTO implements Serializable {
         return currentPrice.add(minimumIncrement);
     }
 
+    // isAntiSnipingEnabled() - hỏi: có bật chống bắn tỉa (gia hạn khi đặt giá sát giờ) không.
     public boolean isAntiSnipingEnabled() {
         return antiSnipingEnabled;
     }
 
+    // getBidHistory() - trả về lịch sử đặt giá (chỉ có khi lấy chi tiết phiên).
     public List<BidDTO> getBidHistory() {
         return bidHistory;
     }
 
+    // getMyAutoBidMax() - trả về giá tối đa auto-bid của chính người đang xem (null nếu chưa bật).
     public BigDecimal getMyAutoBidMax() {
         return myAutoBidMax;
     }
 
+    // getItemDetails() - trả về thông tin riêng theo loại sản phẩm.
     public String getItemDetails() {
         return itemDetails;
     }
 
+    // getAuctionId() - trả về mã phiên đấu giá.
     public String getAuctionId() {
         return auctionId;
     }
 
+    // setAuctionId() - gán mã phiên đấu giá.
     public void setAuctionId(String auctionId) {
         this.auctionId = auctionId;
     }
 
+    // getItemId() - trả về mã sản phẩm.
     public String getItemId() {
         return itemId;
     }
 
+    // setItemId() - gán mã sản phẩm.
     public void setItemId(String itemId) {
         this.itemId = itemId;
     }
 
+    // getItemName() - trả về tên sản phẩm.
     public String getItemName() {
         return itemName;
     }
 
+    // setItemName() - gán tên sản phẩm.
     public void setItemName(String itemName) {
         this.itemName = itemName;
     }
 
+    // getItemCategory() - trả về loại sản phẩm.
     public String getItemCategory() {
         return itemCategory;
     }
 
+    // setItemCategory() - gán loại sản phẩm.
     public void setItemCategory(String itemCategory) {
         this.itemCategory = itemCategory;
     }
 
+    // getItemDescription() - trả về mô tả sản phẩm.
     public String getItemDescription() {
         return itemDescription;
     }
 
+    // setItemDescription() - gán mô tả sản phẩm.
     public void setItemDescription(String itemDescription) {
         this.itemDescription = itemDescription;
     }
 
+    // getStartingPrice() - trả về giá khởi điểm.
     public BigDecimal getStartingPrice() {
         return startingPrice;
     }
 
+    // setStartingPrice() - gán giá khởi điểm.
     public void setStartingPrice(BigDecimal startingPrice) {
         this.startingPrice = startingPrice;
     }
 
+    // getCurrentPrice() - trả về giá hiện tại.
     public BigDecimal getCurrentPrice() {
         return currentPrice;
     }
 
+    // setCurrentPrice() - gán giá hiện tại.
     public void setCurrentPrice(BigDecimal currentPrice) {
         this.currentPrice = currentPrice;
     }
 
+    // getMinimumIncrement() - trả về bước giá tối thiểu.
     public BigDecimal getMinimumIncrement() {
         return minimumIncrement;
     }
 
+    // setMinimumIncrement() - gán bước giá tối thiểu.
     public void setMinimumIncrement(BigDecimal minimumIncrement) {
         this.minimumIncrement = minimumIncrement;
     }
 
+    // getStartTime() - trả về giờ bắt đầu phiên.
     public LocalDateTime getStartTime() {
         return startTime;
     }
 
+    // setStartTime() - gán giờ bắt đầu phiên.
     public void setStartTime(LocalDateTime startTime) {
         this.startTime = startTime;
     }
 
+    // getEndTime() - trả về giờ kết thúc phiên.
     public LocalDateTime getEndTime() {
         return endTime;
     }
 
+    // setEndTime() - gán giờ kết thúc phiên.
     public void setEndTime(LocalDateTime endTime) {
         this.endTime = endTime;
     }
 
+    // getStatus() - trả về trạng thái.
     public AuctionStatus getStatus() {
         return status;
     }
 
+    // setStatus() - gán trạng thái.
     public void setStatus(AuctionStatus status) {
         this.status = status;
     }
 
+    // getSellerId() - trả về mã người bán.
     public String getSellerId() {
         return sellerId;
     }
 
+    // setSellerId() - gán mã người bán.
     public void setSellerId(String sellerId) {
         this.sellerId = sellerId;
     }
 
+    // getSellerName() - trả về tên người bán.
     public String getSellerName() {
         return sellerName;
     }
 
+    // setSellerName() - gán tên người bán.
     public void setSellerName(String sellerName) {
         this.sellerName = sellerName;
     }
 
+    // getHighestBidderId() - trả về mã người đang dẫn đầu.
     public String getHighestBidderId() {
         return highestBidderId;
     }
 
+    // setHighestBidderId() - gán mã người đang dẫn đầu.
     public void setHighestBidderId(String highestBidderId) {
         this.highestBidderId = highestBidderId;
     }
 
+    // getHighestBidderName() - trả về tên người đang dẫn đầu.
     public String getHighestBidderName() {
         return highestBidderName;
     }
 
+    // setHighestBidderName() - gán tên người đang dẫn đầu.
     public void setHighestBidderName(String highestBidderName) {
         this.highestBidderName = highestBidderName;
     }
 
+    // getBidCount() - trả về số lượt đặt giá.
     public int getBidCount() {
         return bidCount;
     }
 
+    // setBidCount() - gán số lượt đặt giá.
     public void setBidCount(int bidCount) {
         this.bidCount = bidCount;
     }
 
+    // toString() - chuỗi tóm tắt để in log.
     @Override
     public String toString() {
         return "AuctionDTO{" +

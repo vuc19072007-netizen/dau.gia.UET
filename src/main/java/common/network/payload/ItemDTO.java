@@ -25,6 +25,7 @@ public class ItemDTO implements Serializable {
     // Một dòng mô tả thuộc tính riêng của lớp con (hãng, họa sĩ, năm sản xuất...).
     private String details;
 
+    // fromItem() - chép sản phẩm sang DTO. Ai gọi: ClientHandler (handleGetMyItems, handleAddItem, handleUpdateItem) và AuctionDTO.detailOf().
     public static ItemDTO fromItem(Item item) {
         if (item == null) {
             return null;
@@ -62,6 +63,7 @@ public class ItemDTO implements Serializable {
         return "";
     }
 
+    // join() - ghép "nhãn1 giá trị1 · nhãn2 giá trị2", bỏ phần rỗng. Ai gọi: describe().
     private static String join(String label1, String value1, String label2, String value2) {
         StringBuilder text = new StringBuilder();
 
@@ -79,38 +81,47 @@ public class ItemDTO implements Serializable {
         return text.toString();
     }
 
+    // getId() - trả về mã (id).
     public String getId() {
         return id;
     }
 
+    // getName() - trả về tên.
     public String getName() {
         return name;
     }
 
+    // getCategory() - trả về loại sản phẩm (ART/ELECTRONICS/VEHICLE).
     public String getCategory() {
         return category;
     }
 
+    // getDescription() - trả về mô tả.
     public String getDescription() {
         return description;
     }
 
+    // getStartingPrice() - trả về giá khởi điểm.
     public BigDecimal getStartingPrice() {
         return startingPrice;
     }
 
+    // getStatus() - trả về trạng thái.
     public ItemStatus getStatus() {
         return status;
     }
 
+    // getOwnerId() - trả về mã người bán sở hữu.
     public String getOwnerId() {
         return ownerId;
     }
 
+    // getDetails() - trả về chuỗi thông tin riêng theo loại (họa sĩ, hãng...).
     public String getDetails() {
         return details;
     }
 
+    // toString() - chuỗi tóm tắt để in log.
     @Override
     public String toString() {
         return name;

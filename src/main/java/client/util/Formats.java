@@ -16,10 +16,12 @@ public final class Formats {
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("dd/MM HH:mm:ss");
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
 
+    // Constructor private: lớp tiện ích chỉ có hàm static.
     private Formats() {
     }
 
     /** 1500000 -> "1.500.000 đ". */
+    // Ai gọi: mọi controller khi hiện giá, số dư (bảng phiên, nhãn giá, lịch sử).
     public static String money(BigDecimal amount) {
         if (amount == null) {
             return "-";
@@ -31,6 +33,12 @@ public final class Formats {
     }
 
     /** Đọc số tiền người dùng gõ, cho phép dấu chấm/phẩy/khoảng trắng phân cách. */
+    /*
+     * parseMoney() - đọc số tiền người dùng gõ ("1.500.000", "1 500 000 đ"...).
+     * Ai gọi : nút Đặt giá, Bật tự động, Nạp tiền, Thêm sản phẩm, Tạo phiên.
+     * Ném lỗi: IllegalArgumentException nếu rỗng, không phải số hoặc <= 0;
+     *          controller bắt và hiện lên messageLabel, không gửi lên server.
+     */
     public static BigDecimal parseMoney(String text) {
         if (text == null || text.isBlank()) {
             throw new IllegalArgumentException("Vui lòng nhập số tiền");
@@ -48,15 +56,18 @@ public final class Formats {
         }
     }
 
+    // dateTime() - "dd/MM HH:mm:ss"; dùng cho giờ bắt đầu/kết thúc trong bảng phiên.
     public static String dateTime(LocalDateTime time) {
         return time == null ? "-" : DATE_TIME.format(time);
     }
 
+    // time() - "HH:mm:ss"; dùng cho cột thời gian của lịch sử đặt giá và trục biểu đồ.
     public static String time(LocalDateTime time) {
         return time == null ? "-" : TIME.format(time);
     }
 
     /** Thời gian còn lại dạng "hh:mm:ss"; hết giờ thì "00:00:00". */
+    // Ai gọi: Timeline của LiveAuctionController mỗi giây, và bảng danh sách phiên.
     public static String countdown(LocalDateTime end) {
         if (end == null) {
             return "-";
@@ -69,6 +80,7 @@ public final class Formats {
         return String.format("%02d:%02d:%02d", seconds / 3600, (seconds % 3600) / 60, seconds % 60);
     }
 
+    // status() - đổi trạng thái phiên sang tiếng Việt (OPEN -> "Sắp mở"...) để hiện trên bảng.
     public static String status(AuctionStatus status) {
         if (status == null) {
             return "-";
@@ -82,6 +94,7 @@ public final class Formats {
         };
     }
 
+    // role() - đổi "BIDDER"/"SELLER"/"ADMIN" sang tiếng Việt; dùng ở thanh trên cùng và màn hình Admin.
     public static String role(String role) {
         if (role == null) {
             return "-";

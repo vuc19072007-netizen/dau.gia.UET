@@ -12,10 +12,12 @@ public class InvalidBidException extends IllegalArgumentException {
 
     private static final long serialVersionUID = 1L;
 
+    // Constructor. Ai ném: Auction.placeBid khi giá không hợp lệ (thấp hơn giá tối thiểu, người bán tự đặt...).
     public InvalidBidException(String message) {
         super(message);
     }
 
+    // Constructor kèm nguyên nhân gốc (cause).
     public InvalidBidException(String message, Throwable cause) {
         super(message, cause);
     }

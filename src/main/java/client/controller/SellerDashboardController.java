@@ -97,6 +97,13 @@ public class SellerDashboardController extends BaseController implements Auction
     private final ObservableList<ItemDTO> items = FXCollections.observableArrayList();
     private final ObservableList<AuctionDTO> myAuctions = FXCollections.observableArrayList();
 
+    /*
+     * initialize() - FXMLLoader tự gọi sau khi nạp seller_dashboard.fxml.
+     * Làm gì : gắn cột 2 bảng (sản phẩm của tôi, phiên của tôi) bằng AuctionListController.bind,
+     *          nạp 3 loại cho ô chọn (ELECTRONICS/ART/VEHICLE - đúng tên ItemFactory nhận),
+     *          chọn dòng sản phẩm thì fillForm (chuyển sang chế độ sửa), nút Xem/Hủy phiên
+     *          chỉ bật khi đang chọn một phiên.
+     */
     @FXML
     private void initialize() {
         AuctionListController.bind(itemNameColumn, ItemDTO::getName);
@@ -120,6 +127,7 @@ public class SellerDashboardController extends BaseController implements Auction
         fillForm(null);
     }
 
+    // itemStatus() - đổi ItemStatus sang chữ tiếng Việt cho cột "Trạng thái". Ai gọi: initialize().
     private static String itemStatus(ItemStatus status) {
         if (status == null) {
             return "-";
@@ -133,12 +141,17 @@ public class SellerDashboardController extends BaseController implements Auction
         };
     }
 
+    /*
+     * onShow() - mở màn hình (NavigationManager.show(SELLER_DASHBOARD) từ nút "Quản lý của tôi"
+     * ở AuctionListController). Đăng ký nhận sự kiện realtime rồi reloadAll().
+     */
     @Override
     public void onShow(Object parameter) {
         client().addEventListener(this);
         reloadAll();
     }
 
+    // onHide() - rời màn hình: gỡ listener để không nhận sự kiện khi đã đóng.
     @Override
     public void onHide() {
         if (client() != null) {
@@ -146,6 +159,13 @@ public class SellerDashboardController extends BaseController implements Auction
         }
     }
 
+    /*
+     * reloadAll() - tải lại cả 3 thứ, giữ lại dòng sản phẩm đang chọn:
+     *   1) GET_MY_ITEMS_REQUEST -> ClientHandler.handleGetMyItems -> bảng sản phẩm
+     *   2) GET_AUCTIONS_REQUEST -> handleGetAuctions -> showMyAuctions lọc phiên của mình
+     *   3) GET_PROFILE_REQUEST  -> handleGetProfile -> nhãn số dư (tiền bán được cộng vào đây)
+     * Ai gọi : onShow, sau mỗi thao tác thêm/sửa/xóa/tạo/hủy, và onAuctionUpdated.
+     */
     private void reloadAll() {
         String selectedId = selectedItem() == null ? null : selectedItem().getId();
         run(() -> client().getMyItems(), list -> {
@@ -159,6 +179,7 @@ public class SellerDashboardController extends BaseController implements Auction
         }, messageLabel);
     }
 
+    // reselect() - sau khi tải lại, chọn lại sản phẩm có id cũ; không còn thì xóa form. Ai gọi: reloadAll().
     private void reselect(String itemId) {
         for (ItemDTO item : items) {
             if (item.getId().equals(itemId)) {
@@ -169,16 +190,19 @@ public class SellerDashboardController extends BaseController implements Auction
         fillForm(null);
     }
 
+    // showMyAuctions() - lọc các phiên có sellerId = id của mình rồi đổ vào bảng phiên. Ai gọi: reloadAll().
     private void showMyAuctions(List<AuctionDTO> all) {
         String me = user().getId();
         myAuctions.setAll(all.stream().filter(auction -> me.equals(auction.getSellerId())).toList());
     }
 
+    // selectedItem() - sản phẩm đang chọn trong bảng (null nếu chưa chọn).
     private ItemDTO selectedItem() {
         return itemTable.getSelectionModel().getSelectedItem();
     }
 
     // Có sản phẩm được chọn: form chuyển sang chế độ sửa; không thì chế độ thêm.
+    // Ai gọi: listener chọn dòng trong initialize(), clearForm(), reselect().
     private void fillForm(ItemDTO item) {
         boolean editing = item != null;
         // Sản phẩm đang đấu giá hoặc đã bán thì không sửa, xóa hay tạo phiên mới
@@ -199,6 +223,7 @@ public class SellerDashboardController extends BaseController implements Auction
         }
     }
 
+    // clearForm() - nút "Thêm mới" (#clearForm): bỏ chọn, xóa trắng form, về chế độ thêm.
     @FXML
     private void clearForm() {
         itemTable.getSelectionModel().clearSelection();
@@ -208,6 +233,16 @@ public class SellerDashboardController extends BaseController implements Auction
         fillForm(null);
     }
 
+    /*
+     * saveItem() - nút "Thêm"/"Lưu thay đổi" (#saveItem).
+     * Luồng  : Formats.parseMoney(giá) -> gói ItemRequestPayload ->
+     *   - chưa chọn sản phẩm: AuctionClient.addItem (ADD_ITEM_REQUEST)
+     *       -> ClientHandler.handleAddItem -> AuctionManager.addItem -> ItemFactory (Factory Method)
+     *       tạo đúng Art/Electronics/Vehicle, gán chủ sở hữu -> trả ItemDTO -> "Đã thêm ..." -> clearForm + reloadAll
+     *   - đang chọn sản phẩm: AuctionClient.updateItem (UPDATE_ITEM_REQUEST)
+     *       -> ClientHandler.handleUpdateItem -> AuctionManager.updateItem (chủ sở hữu? không đang đấu giá?)
+     *       -> sửa tên/mô tả/giá -> lưu -> "Đã lưu thay đổi" -> reloadAll
+     */
     @FXML
     private void saveItem() {
         BigDecimal price;
@@ -239,6 +274,12 @@ public class SellerDashboardController extends BaseController implements Auction
         }
     }
 
+    /*
+     * deleteItem() - nút "Xóa" (#deleteItem).
+     * Luồng  : hộp xác nhận -> AuctionClient.deleteItem (DELETE_ITEM_REQUEST)
+     *          -> ClientHandler.handleDeleteItem (chủ sở hữu? đang trong phiên? -> từ chối)
+     *          -> AuctionManager.removeItem -> "Đã xóa sản phẩm" -> clearForm + reloadAll.
+     */
     @FXML
     private void deleteItem() {
         ItemDTO selected = selectedItem();
@@ -252,6 +293,15 @@ public class SellerDashboardController extends BaseController implements Auction
         }, messageLabel);
     }
 
+    /*
+     * createAuction() - nút "Tạo phiên" (#createAuction), cần chọn sản phẩm trước.
+     * Luồng  : kiểm tra bước giá / số phút -> tính startTime = bây giờ + trễ, endTime = start + thời lượng
+     *          -> CreateAuctionRequestPayload -> AuctionClient.createAuction (CREATE_AUCTION_REQUEST)
+     *          -> ClientHandler.handleCreateAuction -> AuctionManager.createAuction (Singleton):
+     *          tạo Auction, gắn AuctionNetworkBroadcaster làm observer, sản phẩm -> IN_AUCTION
+     *          -> broadcast AUCTION_UPDATED cho mọi client -> "Đã tạo phiên..." -> reloadAll.
+     *          Sau đó đồng hồ "auction-clock" tự chuyển OPEN -> RUNNING -> PAID/FINISHED.
+     */
     @FXML
     private void createAuction() {
         ItemDTO selected = selectedItem();
@@ -300,6 +350,7 @@ public class SellerDashboardController extends BaseController implements Auction
         });
     }
 
+    // viewAuction() - nút "Xem phiên" (#viewAuction): mở LiveAuctionController với mã phiên đang chọn.
     @FXML
     private void viewAuction() {
         AuctionDTO selected = auctionTable.getSelectionModel().getSelectedItem();
@@ -308,6 +359,13 @@ public class SellerDashboardController extends BaseController implements Auction
         }
     }
 
+    /*
+     * cancelAuction() - nút "Hủy phiên" (#cancelAuction) ở bảng phiên của tôi.
+     * Luồng  : chặn sẵn phiên PAID/CANCELED -> hộp xác nhận -> AuctionClient.cancelAuction
+     *          (CANCEL_AUCTION_REQUEST) -> ClientHandler.handleCancelAuction -> Auction.cancelAuction(User)
+     *          (đúng chủ phiên? phiên còn OPEN/RUNNING?) -> hoàn tiền người dẫn đầu, CANCELED
+     *          -> broadcast AUCTION_UPDATED + AUCTION_CLOSED -> thông báo + reloadAll.
+     */
     @FXML
     private void cancelAuction() {
         AuctionDTO selected = auctionTable.getSelectionModel().getSelectedItem();
@@ -327,6 +385,7 @@ public class SellerDashboardController extends BaseController implements Auction
         }, messageLabel);
     }
 
+    // back() - nút "← Danh sách" (#back): quay về AuctionListController.
     @FXML
     private void back() {
         navigation.show(NavigationManager.AUCTION_LIST);
@@ -334,6 +393,11 @@ public class SellerDashboardController extends BaseController implements Auction
 
     // ===================== Sự kiện realtime =====================
 
+    /*
+     * onNewBid() - sự kiện realtime: có lượt đặt giá mới (AuctionClient.handleBroadcast gọi,
+     * trên luồng mạng). Nếu là phiên của mình thì cập nhật cột giá; Platform.runLater
+     * vì chỉ luồng giao diện được sửa bảng.
+     */
     @Override
     public void onNewBid(BidNotificationPayload bid) {
         Platform.runLater(() -> {
@@ -346,10 +410,12 @@ public class SellerDashboardController extends BaseController implements Auction
         });
     }
 
+    // onAuctionClosed() - không cần làm gì: kết thúc phiên luôn kèm AUCTION_UPDATED, onAuctionUpdated đã tải lại.
     @Override
     public void onAuctionClosed(AuctionClosedNotificationPayload closed) {
     }
 
+    // onAuctionUpdated() - phiên của mình đổi trạng thái (bắt đầu, kết thúc, bị hủy) -> reloadAll() trên luồng giao diện.
     @Override
     public void onAuctionUpdated(AuctionDTO auction) {
         if (user() != null && user().getId().equals(auction.getSellerId())) {

@@ -16,6 +16,7 @@ public class ItemRequestPayload implements Serializable {
     private final String description;
     private final BigDecimal startingPrice;
 
+    // Constructor. Ai gọi: SellerDashboardController.saveItem() (nút Thêm/Lưu). itemId = null nghĩa là thêm mới.
     public ItemRequestPayload(
             String itemId,
             String category,
@@ -29,22 +30,27 @@ public class ItemRequestPayload implements Serializable {
         this.startingPrice = startingPrice;
     }
 
+    // getItemId() - trả về mã sản phẩm.
     public String getItemId() {
         return itemId;
     }
 
+    // getCategory() - trả về loại sản phẩm (ART/ELECTRONICS/VEHICLE).
     public String getCategory() {
         return category;
     }
 
+    // getName() - trả về tên.
     public String getName() {
         return name;
     }
 
+    // getDescription() - trả về mô tả.
     public String getDescription() {
         return description;
     }
 
+    // getStartingPrice() - trả về giá khởi điểm.
     public BigDecimal getStartingPrice() {
         return startingPrice;
     }

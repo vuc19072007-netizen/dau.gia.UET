@@ -91,6 +91,7 @@ public class ServerLauncher {
         seedInitialData();
     }
 
+    // save() - AuctionManager.saveTo(store) ghi toàn bộ dữ liệu ra auction-data.ser. Ai gọi: shutdown hook khi tắt server (Ctrl + C / nút Stop).
     private static void save(DataStore store) {
         try {
             AuctionManager.getInstance().saveTo(store);
@@ -100,6 +101,7 @@ public class ServerLauncher {
         }
     }
 
+    // printDemoAccounts() - in các tài khoản mẫu ra console sau khi server khởi động. Ai gọi: main().
     private static void printDemoAccounts() {
         System.out.println("Tài khoản mẫu (số điện thoại / mật khẩu):");
         System.out.println("  ADMIN   0900000000 / admin123");

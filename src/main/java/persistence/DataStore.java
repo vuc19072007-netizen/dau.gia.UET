@@ -31,10 +31,12 @@ public final class DataStore {
 
     private final Path file;
 
+    // Constructor dùng file mặc định auction-data.ser. Ai gọi: ServerLauncher.main().
     public DataStore() {
         this(DEFAULT_FILE);
     }
 
+    // Constructor với tên file khác (test dùng file tạm để không đụng dữ liệu thật).
     public DataStore(String fileName) {
         if (fileName == null || fileName.isBlank()) {
             throw new IllegalArgumentException(

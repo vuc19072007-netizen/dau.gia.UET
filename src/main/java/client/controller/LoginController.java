@@ -28,6 +28,13 @@ public class LoginController extends BaseController {
     @FXML
     private Label serverLabel;
 
+    /*
+     * onShow() - màn hình đăng nhập vừa mở.
+     * Ai gọi : NavigationManager.show(LOGIN, ...), lúc mở app, khi Đăng xuất,
+     *          sau khi đăng ký thành công hoặc khi mất kết nối.
+     * Làm gì : hiện địa chỉ server đang dùng; nếu màn hình trước gửi kèm thông báo
+     *          (String, ví dụ "Đăng ký thành công") thì hiện màu xanh.
+     */
     @Override
     public void onShow(Object parameter) {
         serverLabel.setText("Server: " + session.host() + ":" + session.port());
@@ -36,6 +43,15 @@ public class LoginController extends BaseController {
         }
     }
 
+    /*
+     * login() - nút "Đăng nhập" (login.fxml: onAction="#login"; Enter ở 2 ô nhập cũng gọi).
+     * Luồng  : kiểm tra không để trống -> khóa nút -> luồng nền: session.connect()
+     *          (mở socket nếu chưa có) -> gắn onConnectionLost -> AuctionClient.loginRequest
+     *          (LOGIN_REQUEST) -> server ClientHandler.handleLogin -> AuctionManager.login
+     *          kiểm tra số điện thoại, mật khẩu, tài khoản không bị khóa
+     *          -> phản hồi LOGIN_RESPONSE -> onLoginResult() trên luồng giao diện.
+     * Lỗi    : không kết nối được thì mở lại nút và hiện "Không kết nối được tới server".
+     */
     @FXML
     private void login() {
         String phone = phoneField.getText() == null ? "" : phoneField.getText().trim();
@@ -59,6 +75,12 @@ public class LoginController extends BaseController {
         });
     }
 
+    /*
+     * onLoginResult() - xử lý phản hồi đăng nhập (chạy trên luồng giao diện).
+     * Ai gọi : login(), qua session.run.
+     * Làm gì : thành công -> sang màn hình danh sách phiên (AUCTION_LIST);
+     *          thất bại -> hiện lý do server trả (sai mật khẩu, tài khoản bị khóa...).
+     */
     private void onLoginResult(NetworkMessage response) {
         loginButton.setDisable(false);
         if (response.isSuccess()) {
@@ -84,6 +106,10 @@ public class LoginController extends BaseController {
         });
     }
 
+    /*
+     * openRegister() - link "Chưa có tài khoản? Đăng ký" (login.fxml: #openRegister).
+     * Luồng  : NavigationManager.show(REGISTER) -> RegisterController. Không gửi gì lên server.
+     */
     @FXML
     private void openRegister() {
         navigation.show(NavigationManager.REGISTER);

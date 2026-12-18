@@ -38,10 +38,12 @@ public class AuctionServer {
     private volatile boolean running = false;
     private Thread acceptorThread;
 
+    // Constructor dùng cổng mặc định 8888.
     public AuctionServer() {
         this(DEFAULT_PORT);
     }
 
+    // Constructor. Ai gọi: ServerLauncher.main(), các test. Tạo thread pool cho client và AuctionNetworkBroadcaster (observer mạng); CHƯA mở cổng (start() mới mở).
     public AuctionServer(int port) {
         this.port = port;
         // Dùng CachedThreadPool để tự động mở rộng theo số lượng Client kết nối
@@ -86,6 +88,11 @@ public class AuctionServer {
         acceptorThread.start();
     }
 
+    /*
+     * listenForClients() - vòng lặp chạy trên luồng "server-acceptor" (tạo trong start()).
+     * Mỗi lần accept() có client mới: tạo ClientHandler -> registerClient (để broadcast tới)
+     * -> submit vào thread pool để run() phục vụ client đó. Dừng khi stop() đóng ServerSocket.
+     */
     private void listenForClients() {
         while (running && !serverSocket.isClosed()) {
             try {
@@ -215,6 +222,7 @@ public class AuctionServer {
         }
     }
 
+    // getPort() - trả về cổng server đang lắng nghe.
     public int getPort() {
         if (serverSocket != null && !serverSocket.isClosed()) {
             return serverSocket.getLocalPort();
@@ -222,18 +230,22 @@ public class AuctionServer {
         return port;
     }
 
+    // isRunning() - hỏi: server đang chạy không.
     public boolean isRunning() {
         return running;
     }
 
+    // getConnectedClientCount() - trả về số client đang kết nối.
     public int getConnectedClientCount() {
         return connectedClients.size();
     }
 
+    // getConnectedClients() - trả về bản sao danh sách ClientHandler đang kết nối.
     public List<ClientHandler> getConnectedClients() {
         return List.copyOf(connectedClients);
     }
 
+    // getBroadcaster() - trả về AuctionNetworkBroadcaster (observer mạng) của server.
     public AuctionNetworkBroadcaster getBroadcaster() {
         return broadcaster;
     }

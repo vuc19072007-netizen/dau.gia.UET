@@ -30,6 +30,10 @@ public class ClientSession {
         return thread;
     });
 
+    /*
+     * Constructor - nhớ địa chỉ server, CHƯA kết nối.
+     * Ai gọi : AuctionApp.start().
+     */
     public ClientSession(String host, int port) {
         this.host = host;
         this.port = port;
@@ -64,19 +68,30 @@ public class ClientSession {
         return client;
     }
 
+    /*
+     * client() - trả AuctionClient hiện tại (có thể null nếu chưa đăng nhập).
+     * Ai gọi : BaseController.client(), từ đó mọi controller gọi client().xxx(...).
+     * synchronized vì connect() có thể đang thay client trên luồng nền.
+     */
     public synchronized AuctionClient client() {
         return client;
     }
 
+    /*
+     * user() - người đang đăng nhập (UserDTO), null nếu chưa đăng nhập.
+     * Ai gọi : BaseController.user(): các controller dùng để biết vai trò, số dư, id.
+     */
     public UserDTO user() {
         AuctionClient current = client();
         return current == null ? null : current.getCurrentUser();
     }
 
+    // host() - địa chỉ server; LoginController hiển thị "Server: host:port".
     public String host() {
         return host;
     }
 
+    // port() - cổng server; dùng cùng host().
     public int port() {
         return port;
     }

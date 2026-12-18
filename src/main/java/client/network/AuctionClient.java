@@ -54,6 +54,7 @@ public class AuctionClient {
     // Gọi khi kết nối bị đóng (server tắt, mất mạng, hoặc chính client ngắt).
     private volatile Runnable onDisconnected;
 
+    // Constructor: chỉ nhớ host/port, CHƯA kết nối. Ai gọi: ClientSession.connect() (mỗi lần kết nối lại tạo client mới).
     public AuctionClient(String host, int port) {
         this.host = host;
         this.port = port;
@@ -62,6 +63,7 @@ public class AuctionClient {
     /**
      * Mở kết nối Socket tới Server và bắt đầu luồng lắng nghe.
      */
+    // Ai gọi: ClientSession.connect() khi bấm Đăng nhập/Đăng ký (trên luồng nền "client-requests"). Gọi lại khi đã nối thì bỏ qua.
     public synchronized void connect() throws IOException {
         if (connected) {
             return;
@@ -89,6 +91,7 @@ public class AuctionClient {
     /**
      * Vòng lặp đọc các gói tin nhận từ Server.
      */
+    // Chạy trên luồng "client-network-listener" (tạo trong connect()) cho tới khi mất kết nối, rồi gọi disconnect().
     private void listenForServerMessages() {
         while (connected && !socket.isClosed()) {
             try {
@@ -121,6 +124,7 @@ public class AuctionClient {
 
     // [TIEU CHI 8 - Realtime] Chuyển broadcast tới các màn hình đang nghe.
     // [TIEU CHI 3 - Design Pattern] OBSERVER phía client: gọi AuctionEventListener.
+    // Ai gọi: listenForServerMessages() khi gói tin có type.isBroadcast(). Gọi listener trên luồng mạng -> listener phải tự Platform.runLater.
     private void handleBroadcast(NetworkMessage message) {
         MessageType type = message.getType();
         Object payload = message.getPayload();
@@ -147,6 +151,7 @@ public class AuctionClient {
      */
     // [TIEU CHI 9 - Client-Server] Gửi yêu cầu và chờ phản hồi (tối đa 5 giây).
     // [TIEU CHI 7 - Đồng thời] Ghi trong synchronized(writeLock); chờ bằng CompletableFuture.
+    // Ai gọi: mọi hàm nghiệp vụ bên dưới (qua request()/sendRequest(req)). Phản hồi đến theo THỨ TỰ gửi nên dùng hàng đợi future FIFO.
     public NetworkMessage sendRequest(NetworkMessage request, long timeoutSeconds) throws Exception {
         if (!connected || socket.isClosed()) {
             throw new IOException("Client chưa kết nối tới Server");
@@ -169,6 +174,7 @@ public class AuctionClient {
         }
     }
 
+    // sendRequest(request) - bản rút gọn, chờ tối đa 5 giây.
     public NetworkMessage sendRequest(NetworkMessage request) throws Exception {
         return sendRequest(request, 5);
     }
@@ -180,6 +186,7 @@ public class AuctionClient {
     /**
      * Đăng nhập vào hệ thống.
      */
+    // Ai gọi: các test (AuctionClientTest...). Giao diện dùng loginRequest() để lấy được câu báo lỗi.
     public boolean login(String phoneNumber, String password) throws Exception {
         return loginRequest(phoneNumber, password).isSuccess();
     }
@@ -188,6 +195,7 @@ public class AuctionClient {
      * Đăng nhập và trả nguyên phản hồi, để giao diện hiển thị lý do khi thất bại
      * (sai mật khẩu, tài khoản bị khóa...).
      */
+    // Ai gọi: LoginController.login() (nút "Đăng nhập") -> LOGIN_REQUEST -> ClientHandler.handleLogin. Thành công thì nhớ currentUser.
     public NetworkMessage loginRequest(String phoneNumber, String password) throws Exception {
         LoginRequestPayload payload = new LoginRequestPayload(phoneNumber, password);
         NetworkMessage req = NetworkMessage.createRequest(MessageType.LOGIN_REQUEST, payload);
@@ -202,6 +210,7 @@ public class AuctionClient {
     /**
      * Đăng xuất khỏi phiên làm việc hiện tại.
      */
+    // Ai gọi: BaseController.logout() (nút "Đăng xuất") -> LOGOUT_REQUEST -> ClientHandler.handleLogout. Thành công thì xóa currentUser.
     public NetworkMessage logout() throws Exception {
         NetworkMessage req = NetworkMessage.createRequest(MessageType.LOGOUT_REQUEST, null);
         NetworkMessage res = sendRequest(req);
@@ -214,6 +223,7 @@ public class AuctionClient {
     /**
      * Đăng ký tài khoản mới.
      */
+    // Ai gọi: RegisterController.register() (nút "Đăng ký") -> REGISTER_REQUEST -> ClientHandler.handleRegister.
     public NetworkMessage register(String name, String phone, String password, String address, String role)
             throws Exception {
         RegisterRequestPayload payload = new RegisterRequestPayload(name, phone, password, address, role);
@@ -224,6 +234,7 @@ public class AuctionClient {
     /**
      * Lấy danh sách các phiên đấu giá từ Server.
      */
+    // Ai gọi: AuctionListController.reload(), SellerDashboardController.reloadAll(), AdminController.reload() -> GET_AUCTIONS_REQUEST -> handleGetAuctions.
     @SuppressWarnings("unchecked")
     public List<AuctionDTO> getAuctions() throws Exception {
         NetworkMessage req = NetworkMessage.createRequest(MessageType.GET_AUCTIONS_REQUEST, null);
@@ -238,6 +249,7 @@ public class AuctionClient {
     /**
      * Đặt giá vào một phiên đấu giá.
      */
+    // Ai gọi: LiveAuctionController.placeBid() (nút "Đặt giá") -> PLACE_BID_REQUEST -> ClientHandler.handlePlaceBid -> Auction.placeBid.
     public NetworkMessage placeBid(String auctionId, String bidderId, BigDecimal amount) throws Exception {
         PlaceBidRequestPayload payload = new PlaceBidRequestPayload(auctionId, bidderId, amount);
         NetworkMessage req = NetworkMessage.createRequest(MessageType.PLACE_BID_REQUEST, payload);
@@ -247,6 +259,7 @@ public class AuctionClient {
     /**
      * Tạo một phiên đấu giá mới (Seller/Admin).
      */
+    // Ai gọi: SellerDashboardController.createAuction() (nút "Tạo phiên") -> CREATE_AUCTION_REQUEST -> handleCreateAuction -> AuctionManager.createAuction.
     public NetworkMessage createAuction(CreateAuctionRequestPayload payload) throws Exception {
         NetworkMessage req = NetworkMessage.createRequest(MessageType.CREATE_AUCTION_REQUEST, payload);
         return sendRequest(req);
@@ -255,6 +268,7 @@ public class AuctionClient {
     /**
      * Hủy phiên đấu giá và hoàn tiền (dành cho Seller/Admin).
      */
+    // Ai gọi: nút "Hủy phiên" ở LiveAuctionController / SellerDashboardController / AdminController -> CANCEL_AUCTION_REQUEST -> handleCancelAuction.
     public NetworkMessage cancelAuction(String auctionId) throws Exception {
         NetworkMessage req = NetworkMessage.createRequest(MessageType.CANCEL_AUCTION_REQUEST, auctionId);
         return sendRequest(req);
@@ -263,6 +277,7 @@ public class AuctionClient {
     /**
      * Lấy chi tiết một phiên kèm lịch sử đặt giá.
      */
+    // Ai gọi: LiveAuctionController.loadDetail() -> GET_AUCTION_DETAIL_REQUEST -> handleGetAuctionDetail.
     public NetworkMessage getAuctionDetail(String auctionId) throws Exception {
         return request(MessageType.GET_AUCTION_DETAIL_REQUEST, auctionId);
     }
@@ -270,6 +285,7 @@ public class AuctionClient {
     /**
      * Lấy lại thông tin tài khoản (số dư mới nhất) và cập nhật currentUser.
      */
+    // Ai gọi: refreshProfile() của LiveAuctionController/AuctionListController, SellerDashboardController.reloadAll() -> GET_PROFILE_REQUEST -> handleGetProfile.
     public NetworkMessage refreshProfile() throws Exception {
         return updateUserFrom(request(MessageType.GET_PROFILE_REQUEST, null));
     }
@@ -277,6 +293,7 @@ public class AuctionClient {
     /**
      * Nạp tiền vào ví (Bidder).
      */
+    // Ai gọi: AuctionListController.deposit() (nút "Nạp tiền") -> DEPOSIT_REQUEST -> handleDeposit -> Bidder.deposit.
     public NetworkMessage deposit(BigDecimal amount) throws Exception {
         return updateUserFrom(request(MessageType.DEPOSIT_REQUEST, amount));
     }
@@ -284,10 +301,12 @@ public class AuctionClient {
     /**
      * Bật hoặc thay cấu hình đấu giá tự động.
      */
+    // Ai gọi: LiveAuctionController.enableAutoBid() (nút "Bật tự động") -> SET_AUTO_BID_REQUEST -> handleSetAutoBid -> Auction.registerAutoBid.
     public NetworkMessage setAutoBid(String auctionId, BigDecimal maxBid, BigDecimal increment) throws Exception {
         return request(MessageType.SET_AUTO_BID_REQUEST, new AutoBidRequestPayload(auctionId, maxBid, increment));
     }
 
+    // cancelAutoBid() - Ai gọi: LiveAuctionController.disableAutoBid() (nút "Tắt") -> CANCEL_AUTO_BID_REQUEST -> handleCancelAutoBid -> Auction.cancelAutoBid.
     public NetworkMessage cancelAutoBid(String auctionId) throws Exception {
         return request(MessageType.CANCEL_AUTO_BID_REQUEST, auctionId);
     }
@@ -295,6 +314,7 @@ public class AuctionClient {
     /**
      * Danh sách sản phẩm của Seller đang đăng nhập.
      */
+    // Ai gọi: SellerDashboardController.reloadAll() -> GET_MY_ITEMS_REQUEST -> handleGetMyItems. Lỗi thì ném ngoại lệ (failIfError).
     @SuppressWarnings("unchecked")
     public List<ItemDTO> getMyItems() throws Exception {
         NetworkMessage res = request(MessageType.GET_MY_ITEMS_REQUEST, null);
@@ -302,14 +322,17 @@ public class AuctionClient {
         return (List<ItemDTO>) res.getPayload();
     }
 
+    // addItem() - Ai gọi: SellerDashboardController.saveItem() khi chưa chọn sản phẩm -> ADD_ITEM_REQUEST -> handleAddItem -> ItemFactory.
     public NetworkMessage addItem(ItemRequestPayload item) throws Exception {
         return request(MessageType.ADD_ITEM_REQUEST, item);
     }
 
+    // updateItem() - Ai gọi: SellerDashboardController.saveItem() khi đang chọn sản phẩm -> UPDATE_ITEM_REQUEST -> handleUpdateItem.
     public NetworkMessage updateItem(ItemRequestPayload item) throws Exception {
         return request(MessageType.UPDATE_ITEM_REQUEST, item);
     }
 
+    // deleteItem() - Ai gọi: SellerDashboardController.deleteItem() (nút "Xóa") -> DELETE_ITEM_REQUEST -> handleDeleteItem.
     public NetworkMessage deleteItem(String itemId) throws Exception {
         return request(MessageType.DELETE_ITEM_REQUEST, itemId);
     }
@@ -317,6 +340,7 @@ public class AuctionClient {
     /**
      * Danh sách mọi tài khoản (Admin).
      */
+    // Ai gọi: AdminController.reload() -> GET_USERS_REQUEST -> handleGetUsers (chỉ Admin).
     @SuppressWarnings("unchecked")
     public List<UserDTO> getUsers() throws Exception {
         NetworkMessage res = request(MessageType.GET_USERS_REQUEST, null);
@@ -324,18 +348,22 @@ public class AuctionClient {
         return (List<UserDTO>) res.getPayload();
     }
 
+    // banUser() - Ai gọi: AdminController.ban() (nút "Khóa") -> BAN_USER_REQUEST -> handleSetUserActive(false).
     public NetworkMessage banUser(String userId) throws Exception {
         return request(MessageType.BAN_USER_REQUEST, userId);
     }
 
+    // unbanUser() - Ai gọi: AdminController.unban() (nút "Mở khóa") -> UNBAN_USER_REQUEST -> handleSetUserActive(true).
     public NetworkMessage unbanUser(String userId) throws Exception {
         return request(MessageType.UNBAN_USER_REQUEST, userId);
     }
 
+    // request() - tiện ích: tạo NetworkMessage loại type kèm payload rồi sendRequest (chờ 5 giây).
     private NetworkMessage request(MessageType type, Object payload) throws Exception {
         return sendRequest(NetworkMessage.createRequest(type, payload));
     }
 
+    // updateUserFrom() - phản hồi thành công có UserDTO thì cập nhật currentUser (số dư mới). Ai gọi: refreshProfile(), deposit().
     private NetworkMessage updateUserFrom(NetworkMessage res) {
         if (res.isSuccess() && res.getPayload() instanceof UserDTO user) {
             this.currentUser = user;
@@ -344,6 +372,7 @@ public class AuctionClient {
     }
 
     // Phản hồi lỗi thì ném ngoại lệ mang đúng câu báo lỗi của server.
+    // Ai gọi: getMyItems(), getUsers() - các hàm trả về danh sách chứ không trả NetworkMessage.
     private static void failIfError(NetworkMessage res) {
         if (!res.isSuccess()) {
             throw new IllegalStateException(res.getErrorMessage());
@@ -354,16 +383,23 @@ public class AuctionClient {
     // Quản lý Listener và Đóng kết nối
     // ==========================================
 
+    // addEventListener() - đăng ký màn hình nhận sự kiện realtime (Observer). Ai gọi: onShow() của LiveAuction/AuctionList/SellerDashboard.
     public void addEventListener(AuctionEventListener listener) {
         if (listener != null && !listeners.contains(listener)) {
             listeners.add(listener);
         }
     }
 
+    // removeEventListener() - gỡ màn hình khỏi danh sách nghe. Ai gọi: onHide() của các màn hình đó.
     public void removeEventListener(AuctionEventListener listener) {
         listeners.remove(listener);
     }
 
+    /*
+     * disconnect() - đóng luồng vào/ra + socket, báo lỗi cho mọi yêu cầu đang chờ,
+     * rồi gọi onDisconnected (LoginController.onConnectionLost: báo mất kết nối, về màn đăng nhập).
+     * Ai gọi : listenForServerMessages() khi server tắt/mất mạng; ClientSession.close() khi đóng app.
+     */
     public synchronized void disconnect() {
         if (!connected) {
             return;
@@ -401,14 +437,17 @@ public class AuctionClient {
         }
     }
 
+    // setOnDisconnected() - đặt việc cần làm khi mất kết nối. Ai gọi: LoginController.login() (gắn onConnectionLost), ClientSession.close() (gỡ ra).
     public void setOnDisconnected(Runnable onDisconnected) {
         this.onDisconnected = onDisconnected;
     }
 
+    // isConnected() - còn kết nối không. Ai gọi: ClientSession.connect() để biết có cần tạo kết nối mới.
     public boolean isConnected() {
         return connected && socket != null && !socket.isClosed();
     }
 
+    // getCurrentUser() - tài khoản đang đăng nhập (null nếu chưa). Ai gọi: ClientSession.user() -> BaseController.user() ở mọi màn hình.
     public UserDTO getCurrentUser() {
         return currentUser;
     }

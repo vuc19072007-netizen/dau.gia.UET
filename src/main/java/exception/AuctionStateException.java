@@ -10,10 +10,12 @@ public class AuctionStateException extends IllegalStateException {
 
     private static final long serialVersionUID = 1L;
 
+    // Constructor. Ai ném: Auction khi phiên sai trạng thái (đặt giá khi chưa mở/đã đóng, hủy phiên đã kết thúc...).
     public AuctionStateException(String message) {
         super(message);
     }
 
+    // Constructor kèm nguyên nhân gốc (cause) để giữ lỗi ban đầu khi bọc lại.
     public AuctionStateException(String message, Throwable cause) {
         super(message, cause);
     }

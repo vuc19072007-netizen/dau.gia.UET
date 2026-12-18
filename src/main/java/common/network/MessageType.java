@@ -177,6 +177,7 @@ public enum MessageType {
 
     private final Category category;
 
+    // Constructor của enum: mỗi hằng ghi nhớ nhóm của nó (REQUEST/RESPONSE/BROADCAST) để isRequest/isBroadcast trả lời.
     MessageType(Category category) {
         this.category = category;
     }

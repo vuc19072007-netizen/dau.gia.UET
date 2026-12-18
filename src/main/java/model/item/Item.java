@@ -45,6 +45,7 @@ public abstract class Item extends Entity {
         }
     }
 
+    // validateStartingPrice() - giá khởi điểm phải > 0, sai thì ném IllegalArgumentException. Ai gọi: constructor và hàm sửa sản phẩm.
     private static void validateStartingPrice(BigDecimal startingPrice) {
         if (startingPrice == null
                 || startingPrice.compareTo(BigDecimal.ZERO) <= 0) {
@@ -73,6 +74,7 @@ public abstract class Item extends Entity {
         markUpdated();
     }
 
+    // getOwnerId() - trả về mã người bán sở hữu.
     public String getOwnerId() {
         return ownerId;
     }
@@ -107,6 +109,7 @@ public abstract class Item extends Entity {
     // [TIEU CHI 2 - OOP] Abstraction + Polymorphism: hàm trừu tượng, mỗi lớp con BẮT BUỘC override (xem Art/Electronics/Vehicle).
     public abstract String getCategory();
 
+    // isValid() - hỏi: dữ liệu hợp lệ (tên không rỗng, giá > 0, có trạng thái).
     public boolean isValid() {
         return name != null
                 && !name.trim().isEmpty()
@@ -115,31 +118,40 @@ public abstract class Item extends Entity {
                 && status != null;
     }
 
+    // getName() - trả về tên.
     public String getName() {
         return name;
     }
 
+    // getStartingPrice() - trả về giá khởi điểm.
     public BigDecimal getStartingPrice() {
         return startingPrice;
     }
 
+    // getStatus() - trả về trạng thái.
     public ItemStatus getStatus() {
         return status;
     }
 
+    // getDescription() - trả về mô tả.
     public String getDescription() {
         return description;
     }
 
+    // getImageLink() - trả về đường dẫn ảnh.
     public String getImageLink() {
         return imageLink;
     }
 
+    // setImageLink() - gán đường dẫn ảnh.
+    // setImageLink() - gán đường dẫn ảnh và cập nhật thời điểm sửa (markUpdated).
     public void setImageLink(String imageLink) {
         this.imageLink = imageLink;
         markUpdated();
     }
 
+    // setStatus() - gán trạng thái.
+    // setStatus() - đổi trạng thái sản phẩm (không cho null). Ai gọi: Auction (IN_AUCTION khi tạo phiên, SOLD/UNSOLD khi kết thúc, CANCELED khi hủy).
     public void setStatus(ItemStatus status) {
         if (status == null) {
             throw new IllegalArgumentException(
@@ -150,6 +162,8 @@ public abstract class Item extends Entity {
         markUpdated();
     }
 
+    // setDescription() - gán mô tả.
+    // setDescription() - gán mô tả. Ai gọi: ClientHandler (tạo phiên / sửa sản phẩm), ServerLauncher (dữ liệu mẫu).
     public void setDescription(String description) {
         this.description = description;
         markUpdated();

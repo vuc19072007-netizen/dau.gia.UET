@@ -107,18 +107,22 @@ public class NetworkMessage implements Serializable {
     // Getters and Setters
     // ==========================================
 
+    // getType() - trả về loại thông điệp (MessageType).
     public MessageType getType() {
         return type;
     }
 
+    // setType() - gán loại thông điệp (MessageType).
     public void setType(MessageType type) {
         this.type = type;
     }
 
+    // getPayload() - trả về dữ liệu đi kèm (DTO, danh sách, chuỗi...).
     public Object getPayload() {
         return payload;
     }
 
+    // setPayload() - gán dữ liệu đi kèm (DTO, danh sách, chuỗi...).
     public void setPayload(Object payload) {
         this.payload = payload;
     }
@@ -138,26 +142,32 @@ public class NetworkMessage implements Serializable {
                 + ", không thể ép sang " + clazz.getName());
     }
 
+    // getStatus() - trả về trạng thái.
     public String getStatus() {
         return status;
     }
 
+    // setStatus() - gán trạng thái.
     public void setStatus(String status) {
         this.status = status;
     }
 
+    // getErrorMessage() - trả về câu báo lỗi khi thất bại.
     public String getErrorMessage() {
         return errorMessage;
     }
 
+    // setErrorMessage() - gán câu báo lỗi khi thất bại.
     public void setErrorMessage(String errorMessage) {
         this.errorMessage = errorMessage;
     }
 
+    // isSuccess() - hỏi: phản hồi thành công (status = SUCCESS).
     public boolean isSuccess() {
         return STATUS_SUCCESS.equalsIgnoreCase(this.status);
     }
 
+    // toString() - chuỗi tóm tắt gói tin (loại, trạng thái, lỗi, kiểu payload) để in log; không in nội dung payload.
     @Override
     public String toString() {
         return "NetworkMessage{" +

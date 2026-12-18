@@ -1063,6 +1063,7 @@ public class Auction implements Serializable {
         }
     }
 
+    // readObject() - Java tự gọi khi DataStore.load() đọc phiên từ file: đọc trường rồi tạo lại danh sách observer rỗng (AuctionServer gắn lại broadcaster sau).
     private void readObject(ObjectInputStream in)
             throws IOException, ClassNotFoundException {
         // Đọc mọi trường theo cách mặc định, rồi tạo lại danh sách observer rỗng.

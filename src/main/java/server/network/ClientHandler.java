@@ -54,6 +54,7 @@ public class ClientHandler implements Runnable {
     // Tài khoản đã xác thực của Client trong phiên kết nối này
     private User authenticatedUser;
 
+    // Constructor. Ai gọi: AuctionServer.listenForClients() mỗi khi có client mới kết nối (1 client = 1 ClientHandler).
     public ClientHandler(AuctionServer server, Socket socket) {
         if (server == null || socket == null) {
             throw new IllegalArgumentException("AuctionServer và Socket không được null");
@@ -62,6 +63,12 @@ public class ClientHandler implements Runnable {
         this.socket = socket;
     }
 
+    /*
+     * run() - vòng đời của một kết nối, chạy trên 1 luồng "client-handler-N" của thread pool
+     * (AuctionServer.listenForClients gọi clientThreadPool.submit(handler)).
+     * Làm gì : tạo luồng ghi/đọc object -> lặp: đọc NetworkMessage -> handleMessage();
+     *          client ngắt (EOF/SocketException) thì thoát vòng -> close().
+     */
     @Override
     public void run() {
         try {
@@ -165,6 +172,7 @@ public class ClientHandler implements Runnable {
     // ==========================================
 
     // [TIEU CHI 4 - Quản lý người dùng, sản phẩm] Đăng nhập qua mạng; nhớ authenticatedUser cho kết nối này.
+    // handleLogin() - LOGIN_REQUEST từ LoginController (nút "Đăng nhập"): AuctionManager.login(sđt, mật khẩu) (sai / bị khóa -> lỗi) -> trả LOGIN_RESPONSE kèm UserDTO.
     private void handleLogin(NetworkMessage message) {
         String phone = null;
         String password = null;
@@ -198,6 +206,7 @@ public class ClientHandler implements Runnable {
         }
     }
 
+    // handleLogout() - LOGOUT_REQUEST (nút "Đăng xuất"): quên tài khoản trên kết nối này, socket vẫn mở để đăng nhập lại.
     private void handleLogout() {
         if (this.authenticatedUser != null) {
             String userName = this.authenticatedUser.getName();
@@ -208,6 +217,7 @@ public class ClientHandler implements Runnable {
     }
 
     // [TIEU CHI 4 - Quản lý người dùng, sản phẩm] Đăng ký qua mạng (gọi AuctionManager.register).
+    // handleRegister() - REGISTER_REQUEST từ RegisterController (nút "Đăng ký"). Vai trò chỉ nhận BIDDER/SELLER.
     private void handleRegister(NetworkMessage message) {
         Object payload = message.getPayload();
         if (!(payload instanceof RegisterRequestPayload regPayload)) {
@@ -242,6 +252,7 @@ public class ClientHandler implements Runnable {
         }
     }
 
+    // handleGetAuctions() - GET_AUCTIONS_REQUEST: AuctionManager.getAllAuction() -> mỗi phiên AuctionDTO.fromAuction -> trả danh sách. Ai gửi: AuctionListController/SellerDashboard/Admin khi tải lại.
     private void handleGetAuctions() {
         try {
             List<Auction> allAuctions = AuctionManager.getInstance().getAllAuction();
@@ -331,6 +342,12 @@ public class ClientHandler implements Runnable {
 
     // [TIEU CHI 5 - Chức năng đấu giá] Nhận lệnh đặt giá từ client -> gọi Auction.placeBid.
     // [TIEU CHI 9 - Client-Server] Dùng tài khoản đã đăng nhập trên kết nối, không tin id do client gửi.
+    /*
+     * handlePlaceBid() - PLACE_BID_REQUEST từ LiveAuctionController.placeBid (nút "Đặt giá").
+     * Luồng  : phải là Bidder đã đăng nhập -> AuctionManager.getAuction -> Auction.placeBid(bidder, amount)
+     *          (khóa bidLock, kiểm tra, khóa tiền, chống bắn tỉa, auto-bid đáp trả, notify)
+     *          -> trả ACTION_SUCCESS; Broadcaster đã tự gửi NEW_BID_NOTIFICATION cho mọi client.
+     */
     private void handlePlaceBid(NetworkMessage message) {
         if (authenticatedUser == null) {
             sendMessage(NetworkMessage.createErrorResponse(
@@ -387,6 +404,13 @@ public class ClientHandler implements Runnable {
         }
     }
 
+    /*
+     * handleCancelAuction() - CANCEL_AUCTION_REQUEST, từ nút "Hủy phiên" (LiveAuction / SellerDashboard / Admin).
+     * Luồng  : đã đăng nhập? là Seller/Admin? -> mã phiên -> AuctionManager.getAuction
+     *          -> Auction.cancelAuction(user): kiểm tra chủ phiên/Admin, phiên còn OPEN/RUNNING,
+     *          hoàn tiền người dẫn đầu, CANCELED, notifyObservers -> Broadcaster gửi
+     *          AUCTION_UPDATED + AUCTION_CLOSED -> trả ACTION_SUCCESS. Lỗi -> ACTION_FAILED kèm lý do.
+     */
     private void handleCancelAuction(NetworkMessage message) {
         if (authenticatedUser == null) {
             sendMessage(NetworkMessage.createErrorResponse(
@@ -446,6 +470,7 @@ public class ClientHandler implements Runnable {
     // Chi tiết phiên, ví và đấu giá tự động
     // ==========================================
 
+    // handleGetAuctionDetail() - GET_AUCTION_DETAIL_REQUEST (LiveAuctionController.loadDetail): trả AuctionDTO.detailOf (kèm lịch sử và auto-bid của người xem).
     private void handleGetAuctionDetail(NetworkMessage message) {
         Auction auction = findAuction(message.getPayload());
         if (auction == null) {
@@ -456,6 +481,7 @@ public class ClientHandler implements Runnable {
         ok(AuctionDTO.detailOf(auction, viewerId));
     }
 
+    // handleGetProfile() - GET_PROFILE_REQUEST: trả UserDTO mới nhất (số dư, tiền đang khóa) của người đang đăng nhập.
     private void handleGetProfile() {
         User user = requireLogin();
         if (user != null) {
@@ -463,6 +489,7 @@ public class ClientHandler implements Runnable {
         }
     }
 
+    // handleDeposit() - DEPOSIT_REQUEST (nút "Nạp tiền"): chỉ Bidder -> bidder.deposit(amount) -> trả UserDTO có số dư mới.
     private void handleDeposit(NetworkMessage message) {
         Bidder bidder = requireBidder();
         if (bidder == null) {
@@ -479,6 +506,7 @@ public class ClientHandler implements Runnable {
     }
 
     // [TIEU CHI 14 - Auto-Bidding] Nhận yêu cầu bật auto-bid -> gọi Auction.registerAutoBid.
+    // handleSetAutoBid() - SET_AUTO_BID_REQUEST từ LiveAuctionController.enableAutoBid (nút "Bật tự động"). Trả false nghĩa là không đủ tiền cho lượt kế.
     private void handleSetAutoBid(NetworkMessage message) {
         Bidder bidder = requireBidder();
         if (bidder == null) {
@@ -504,6 +532,7 @@ public class ClientHandler implements Runnable {
         }
     }
 
+    // handleCancelAutoBid() - CANCEL_AUTO_BID_REQUEST (nút "Tắt"): Auction.cancelAutoBid(id) -> "Đã tắt..." hoặc báo chưa bật.
     private void handleCancelAutoBid(NetworkMessage message) {
         Bidder bidder = requireBidder();
         if (bidder == null) {
@@ -526,6 +555,7 @@ public class ClientHandler implements Runnable {
     // Quản lý sản phẩm (Seller)
     // ==========================================
 
+    // handleGetMyItems() - GET_MY_ITEMS_REQUEST (SellerDashboardController.reloadAll): chỉ Seller -> AuctionManager.getItemsOf -> List<ItemDTO>.
     private void handleGetMyItems() {
         Seller seller = requireSeller();
         if (seller == null) {
@@ -540,6 +570,7 @@ public class ClientHandler implements Runnable {
     }
 
     // [TIEU CHI 4 - Quản lý người dùng, sản phẩm] Seller thêm sản phẩm qua mạng.
+    // handleAddItem() - ADD_ITEM_REQUEST từ SellerDashboardController.saveItem (nút "Thêm"): đổi loại -> ItemType, AuctionManager.addItem dùng ItemFactory tạo đúng lớp con.
     private void handleAddItem(NetworkMessage message) {
         Seller seller = requireSeller();
         if (seller == null) {
@@ -562,6 +593,7 @@ public class ClientHandler implements Runnable {
         ok(ItemDTO.fromItem(item));
     }
 
+    // handleUpdateItem() - UPDATE_ITEM_REQUEST (nút "Lưu thay đổi"): AuctionManager.updateItem kiểm tra chủ sở hữu + không đang đấu giá -> trả ItemDTO mới.
     private void handleUpdateItem(NetworkMessage message) {
         Seller seller = requireSeller();
         if (seller == null) {
@@ -580,6 +612,7 @@ public class ClientHandler implements Runnable {
         ok(ItemDTO.fromItem(manager.getItem(itemPayload.getItemId())));
     }
 
+    // handleDeleteItem() - DELETE_ITEM_REQUEST (nút "Xóa" sản phẩm): AuctionManager.removeItem (kiểm tra chủ sở hữu, không đang đấu giá) -> "Đã xóa sản phẩm".
     private void handleDeleteItem(NetworkMessage message) {
         Seller seller = requireSeller();
         if (seller == null) {
@@ -599,6 +632,7 @@ public class ClientHandler implements Runnable {
     // Quản trị (Admin)
     // ==========================================
 
+    // handleGetUsers() - GET_USERS_REQUEST (AdminController.reload): chỉ Admin -> AuctionManager.getAllUsers -> List<UserDTO>.
     private void handleGetUsers() {
         Admin admin = requireAdmin();
         if (admin == null) {
@@ -614,6 +648,7 @@ public class ClientHandler implements Runnable {
 
     // Khóa (active = false) hoặc mở khóa (active = true) một tài khoản.
     // [TIEU CHI 4 - Quản lý người dùng, sản phẩm] Admin khóa / mở khóa tài khoản qua mạng.
+    // Ai gửi: AdminController.ban() (BAN_USER_REQUEST -> active=false) và unban() (UNBAN_USER_REQUEST -> active=true).
     private void handleSetUserActive(NetworkMessage message, boolean active) {
         Admin admin = requireAdmin();
         if (admin == null) {
@@ -645,14 +680,17 @@ public class ClientHandler implements Runnable {
     // yêu cầu theo thứ tự. Các hàm require... tự gửi lỗi rồi trả null.
     // ==========================================
 
+    // ok() - gửi phản hồi ACTION_SUCCESS kèm payload. Mọi handler dùng để trả lời thành công.
     private void ok(Object payload) {
         sendMessage(NetworkMessage.createSuccessResponse(MessageType.ACTION_SUCCESS, payload));
     }
 
+    // fail() - gửi phản hồi ACTION_FAILED kèm câu lỗi; client hiện câu này lên messageLabel.
     private void fail(String errorMessage) {
         sendMessage(NetworkMessage.createErrorResponse(MessageType.ACTION_FAILED, errorMessage));
     }
 
+    // requireLogin() - trả người đang đăng nhập; chưa đăng nhập thì fail(...) và trả null (handler gọi xong thấy null thì return).
     private User requireLogin() {
         if (authenticatedUser == null) {
             fail("Vui lòng đăng nhập trước");
@@ -660,6 +698,7 @@ public class ClientHandler implements Runnable {
         return authenticatedUser;
     }
 
+    // requireBidder() - như requireLogin nhưng bắt buộc là Bidder. Ai gọi: handleDeposit, handleSetAutoBid, handleCancelAutoBid.
     private Bidder requireBidder() {
         User user = requireLogin();
         if (user == null) {
@@ -672,6 +711,7 @@ public class ClientHandler implements Runnable {
         return null;
     }
 
+    // requireSeller() - bắt buộc là Seller. Ai gọi: handleCreateAuction, handleGetMyItems, handleAddItem, handleUpdateItem, handleDeleteItem.
     private Seller requireSeller() {
         User user = requireLogin();
         if (user == null) {
@@ -684,6 +724,7 @@ public class ClientHandler implements Runnable {
         return null;
     }
 
+    // requireAdmin() - bắt buộc là Admin. Ai gọi: handleGetUsers, handleSetUserActive.
     private Admin requireAdmin() {
         User user = requireLogin();
         if (user == null) {
@@ -696,6 +737,7 @@ public class ClientHandler implements Runnable {
         return null;
     }
 
+    // findAuction() - đọc mã phiên từ payload rồi AuctionManager.getAuction; sai/không thấy thì fail và trả null. Ai gọi: các handler auto-bid, chi tiết phiên.
     private Auction findAuction(Object auctionIdPayload) {
         if (!(auctionIdPayload instanceof String auctionId) || auctionId.isBlank()) {
             fail("Mã phiên đấu giá không được để trống");
@@ -784,14 +826,17 @@ public class ClientHandler implements Runnable {
         LOGGER.info(() -> "Đã đóng kết nối với Client: " + socket.getRemoteSocketAddress());
     }
 
+    // getAuthenticatedUser() - trả về người dùng đã đăng nhập trên kết nối này (null nếu chưa).
     public User getAuthenticatedUser() {
         return authenticatedUser;
     }
 
+    // getSocket() - trả về socket của kết nối này.
     public Socket getSocket() {
         return socket;
     }
 
+    // isConnected() - hỏi: kết nối còn mở không.
     public boolean isConnected() {
         return connected && !socket.isClosed();
     }

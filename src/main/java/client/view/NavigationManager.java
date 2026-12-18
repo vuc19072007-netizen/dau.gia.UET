@@ -35,17 +35,30 @@ public class NavigationManager {
     private final ClientSession session;
     private BaseController current;
 
+    /*
+     * Constructor - giữ cửa sổ chính và ClientSession dùng chung.
+     * Ai gọi : AuctionApp.start().
+     */
     public NavigationManager(Stage stage, ClientSession session) {
         this.stage = stage;
         this.session = session;
     }
 
     /** Mở màn hình không cần tham số. */
+    // Ai gọi: nút chuyển màn hình (Đăng xuất, ← Danh sách, Quản lý sản phẩm...), AuctionApp.start().
     public void show(String fxml) {
         show(fxml, null);
     }
 
     /** Mở màn hình và truyền tham số cho onShow (ví dụ mã phiên). */
+    /*
+     * Ai gọi : AuctionListController.openSelected() mở phiên (parameter = mã phiên),
+     *          SellerDashboardController.viewAuction(), và show(fxml) ở trên.
+     * Thứ tự : tìm file /view/fxml -> FXMLLoader nạp (controllerFactory tạo controller)
+     *          -> onHide() màn hình cũ -> gắn root vào Scene (lần đầu tạo Scene + CSS)
+     *          -> onShow(parameter) màn hình mới.
+     * Ném lỗi: không có file FXML hoặc nạp lỗi thì ném IllegalArgument/IllegalStateException.
+     */
     public void show(String fxml, Object parameter) {
         URL location = NavigationManager.class.getResource("/view/" + fxml);
 
@@ -82,6 +95,12 @@ public class NavigationManager {
     }
 
     // Tạo controller bằng constructor không tham số rồi tiêm phụ thuộc.
+    /*
+     * createController() - "nhà máy" controller cho FXMLLoader.
+     * Ai gọi : FXMLLoader, khi gặp fx:controller="..." trong file FXML.
+     * Làm gì : tạo controller bằng constructor rỗng, nếu là BaseController thì gọi
+     *          init(this, session) để tiêm phụ thuộc.
+     */
     private Object createController(Class<?> type) {
         try {
             Object controller = type.getDeclaredConstructor().newInstance();
@@ -94,15 +113,21 @@ public class NavigationManager {
         }
     }
 
+    // stage() - cửa sổ chính (dành cho chỗ cần mở hộp thoại con).
     public Stage stage() {
         return stage;
     }
 
+    /*
+     * currentController() - controller của màn hình đang hiển thị.
+     * Ai gọi : LoginController (kiểm tra còn ở màn hình đăng nhập không), AuctionAppTest.
+     */
     public BaseController currentController() {
         return current;
     }
 
     /** Gọi khi đóng cửa sổ. */
+    // Ai gọi: AuctionApp.stop(). Gọi onHide() để màn hình cuối gỡ listener trước khi thoát.
     public void shutdown() {
         if (current != null) {
             current.onHide();

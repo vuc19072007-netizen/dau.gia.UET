@@ -28,6 +28,7 @@ public class AuctionNetworkBroadcaster implements AuctionObserver {
 
     private final AuctionServer server;
 
+    // Constructor. Ai gọi: AuctionServer(port). Nhớ server để gọi server.broadcast(...).
     public AuctionNetworkBroadcaster(AuctionServer server) {
         if (server == null) {
             throw new IllegalArgumentException("AuctionServer không được null");
@@ -129,6 +130,11 @@ public class AuctionNetworkBroadcaster implements AuctionObserver {
         broadcastAuctionClosed(auction, auction.getStatus().name());
     }
 
+    /*
+     * broadcastAuctionClosed() - đóng gói AuctionClosedNotificationPayload (người thắng, giá chốt,
+     * trạng thái PAID/FINISHED/CANCELED) thành AUCTION_CLOSED_NOTIFICATION rồi gửi mọi client.
+     * Ai gọi : onAuctionEnded() (hết giờ) và onAuctionStatusChanged() (bị hủy).
+     */
     private void broadcastAuctionClosed(Auction auction, String statusName) {
         try {
             Bid highestBid = auction.getHighestBid();

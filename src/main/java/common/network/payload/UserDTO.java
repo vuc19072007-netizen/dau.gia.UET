@@ -25,6 +25,10 @@ public class UserDTO implements Serializable {
     private BigDecimal availableBalance;
     private BigDecimal lockedBalance;
 
+    /*
+     * fromUser() - chép tài khoản sang DTO, BỎ mật khẩu. Ví (balance...) chỉ có với Bidder/Seller.
+     * Ai gọi : ClientHandler (handleLogin, handleGetProfile, handleDeposit, handleGetUsers, handleSetUserActive).
+     */
     public static UserDTO fromUser(User user) {
         if (user == null) {
             return null;
@@ -51,54 +55,67 @@ public class UserDTO implements Serializable {
         return dto;
     }
 
+    // getId() - trả về mã (id).
     public String getId() {
         return id;
     }
 
+    // getName() - trả về tên.
     public String getName() {
         return name;
     }
 
+    // getPhoneNumber() - trả về số điện thoại (dùng làm tên đăng nhập).
     public String getPhoneNumber() {
         return phoneNumber;
     }
 
+    // getAddress() - trả về địa chỉ.
     public String getAddress() {
         return address;
     }
 
+    // getRole() - trả về vai trò (BIDDER/SELLER/ADMIN).
     public String getRole() {
         return role;
     }
 
+    // isActive() - hỏi: tài khoản còn hoạt động (true) hay bị khóa.
     public boolean isActive() {
         return active;
     }
 
+    // getBalance() - trả về tổng số dư (gồm cả tiền đang khóa).
     public BigDecimal getBalance() {
         return balance;
     }
 
+    // getAvailableBalance() - trả về số dư khả dụng = tổng số dư - tiền đang bị khóa.
     public BigDecimal getAvailableBalance() {
         return availableBalance;
     }
 
+    // getLockedBalance() - trả về số tiền đang bị khóa cho các phiên đang dẫn đầu.
     public BigDecimal getLockedBalance() {
         return lockedBalance;
     }
 
+    // isBidder() - hỏi: là Bidder (người mua).
     public boolean isBidder() {
         return "BIDDER".equals(role);
     }
 
+    // isSeller() - hỏi: là Seller (người bán).
     public boolean isSeller() {
         return "SELLER".equals(role);
     }
 
+    // isAdmin() - hỏi: là Admin.
     public boolean isAdmin() {
         return "ADMIN".equals(role);
     }
 
+    // toString() - chuỗi tóm tắt để in log.
     @Override
     public String toString() {
         return name + " (" + role + ")";

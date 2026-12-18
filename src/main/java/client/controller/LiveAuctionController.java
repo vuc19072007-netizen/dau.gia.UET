@@ -105,6 +105,11 @@ public class LiveAuctionController extends BaseController implements AuctionEven
     private final XYChart.Series<String, Number> series = new XYChart.Series<>();
     private Timeline clock;
 
+    /*
+     * initialize() - FXMLLoader tự gọi sau khi gắn xong các @FXML của live_auction.fxml.
+     * Làm gì : gắn 3 cột bảng lịch sử (giờ, người đặt, số tiền), cho bảng dùng danh sách
+     *          history, và gắn đường biểu đồ series vào LineChart priceChart.
+     */
     @FXML
     private void initialize() {
         AuctionListController.bind(historyTimeColumn, bid -> Formats.time(bid.getTime()));
@@ -114,6 +119,14 @@ public class LiveAuctionController extends BaseController implements AuctionEven
         priceChart.getData().add(series);
     }
 
+    /*
+     * onShow() - màn hình đấu giá vừa mở.
+     * Ai gọi : NavigationManager.show(LIVE_AUCTION, mãPhiên) từ AuctionListController
+     *          (nút "Xem phiên"/nháy đúp) hoặc SellerDashboardController.viewAuction().
+     * Làm gì : nhớ mã phiên; đăng ký nhận sự kiện realtime (addEventListener);
+     *          tạo Timeline mỗi 1 giây gọi tick() (đồng hồ đếm ngược); tải chi tiết
+     *          phiên (loadDetail) và số dư (refreshProfile).
+     */
     @Override
     public void onShow(Object parameter) {
         auctionId = (String) parameter;
@@ -128,6 +141,10 @@ public class LiveAuctionController extends BaseController implements AuctionEven
         refreshProfile();
     }
 
+    /*
+     * onHide() - rời màn hình: dừng Timeline và gỡ listener realtime.
+     * Ai gọi : NavigationManager.show() khi chuyển sang màn hình khác (ví dụ nút "← Danh sách").
+     */
     @Override
     public void onHide() {
         if (clock != null) {
@@ -138,10 +155,24 @@ public class LiveAuctionController extends BaseController implements AuctionEven
         }
     }
 
+    /*
+     * loadDetail() - tải chi tiết phiên kèm toàn bộ lịch sử đặt giá.
+     * Luồng  : AuctionClient.getAuctionDetail (GET_AUCTION_DETAIL_REQUEST)
+     *          -> ClientHandler.handleGetAuctionDetail -> AuctionDTO (có lịch sử,
+     *          mức auto-bid của chính mình) -> render().
+     * Ai gọi : onShow, sau khi bật/tắt auto-bid, hủy phiên, và khi có AUCTION_UPDATED.
+     */
     private void loadDetail() {
         request(() -> client().getAuctionDetail(auctionId), payload -> render((AuctionDTO) payload), messageLabel);
     }
 
+    /*
+     * refreshProfile() - hỏi server số dư mới: "Khả dụng ... · Đang giữ ...".
+     * Luồng  : AuctionClient.refreshProfile (GET_PROFILE_REQUEST) -> handleGetProfile -> UserDTO.
+     * Ai gọi : onShow, sau khi đặt giá / bật auto-bid, khi có lượt đặt mới (có thể mình
+     *          bị vượt giá, tiền được trả lại) và khi phiên kết thúc (tiền đã bị trừ).
+     *          Admin, người không có ví: ẩn nhãn, không gọi server.
+     */
     private void refreshProfile() {
         UserDTO user = user();
         if (user == null || user.getBalance() == null) {
@@ -156,6 +187,7 @@ public class LiveAuctionController extends BaseController implements AuctionEven
     }
 
     // Đổ toàn bộ dữ liệu phiên lên giao diện.
+    // Ai gọi: loadDetail(). Sau khi đổ xong gọi renderPrice() và updateControls().
     private void render(AuctionDTO detail) {
         this.auction = detail;
         titleLabel.setText(detail.getItemName());
@@ -183,6 +215,11 @@ public class LiveAuctionController extends BaseController implements AuctionEven
         updateControls();
     }
 
+    /*
+     * renderPrice() - vẽ lại khu giá: giá hiện tại, người dẫn đầu ("(bạn)" nếu là mình),
+     * bước giá, giá tối thiểu tiếp theo, và điền sẵn số đó vào ô nhập.
+     * Ai gọi : render() và onNewBid().
+     */
     private void renderPrice() {
         priceLabel.setText(Formats.money(auction.getCurrentPrice()));
         leaderLabel.setText(auction.getHighestBidderName() == null
@@ -195,6 +232,7 @@ public class LiveAuctionController extends BaseController implements AuctionEven
 
     // Biểu đồ: điểm đầu là giá khởi điểm, mỗi lượt đặt thêm một điểm.
     // [TIEU CHI 16 - Bid History Visualization] Vẽ lại biểu đồ từ toàn bộ lịch sử khi mở màn hình.
+    // Ai gọi: render(). Duyệt lịch sử từ cũ tới mới (history đang mới nhất ở đầu).
     private void rebuildChart() {
         series.getData().clear();
         series.getData().add(new XYChart.Data<>("Khởi điểm", auction.getStartingPrice()));
@@ -204,21 +242,31 @@ public class LiveAuctionController extends BaseController implements AuctionEven
     }
 
     // [TIEU CHI 16 - Bid History Visualization] Thêm một điểm vào biểu đồ cho mỗi lượt đặt giá.
+    // Ai gọi: rebuildChart() (lúc mở màn hình) và onNewBid() (mỗi lượt đặt mới realtime).
     private void addChartPoint(BidDTO bid) {
         // Thêm số thứ tự để hai lượt cùng một giây vẫn là hai điểm riêng.
         String label = Formats.time(bid.getTime()) + " #" + series.getData().size();
         series.getData().add(new XYChart.Data<>(label, bid.getAmount()));
     }
 
+    // isMeLeading() - true nếu người đang đăng nhập là người dẫn đầu (so theo id). Ai gọi: renderPrice().
     private boolean isMeLeading() {
         UserDTO user = user();
         return user != null && auction != null && user.getId().equals(auction.getHighestBidderId());
     }
 
+    // timeLeft() - true nếu chưa tới giờ kết thúc. Ai gọi: updateControls() để khóa nút khi hết giờ.
     private boolean timeLeft() {
         return auction.getEndTime() != null && LocalDateTime.now().isBefore(auction.getEndTime());
     }
 
+    /*
+     * tick() - "nhịp" đồng hồ đếm ngược, chạy mỗi giây.
+     * Ai gọi : Timeline tạo trong onShow(). Timeline chạy trên luồng giao diện nên sửa
+     *          nhãn trực tiếp, không cần Platform.runLater.
+     * Làm gì : phiên OPEN hiện "Mở sau ...", còn lại hiện thời gian tới lúc đóng;
+     *          rồi updateControls() để hết giờ là nút đặt giá tự khóa.
+     */
     private void tick() {
         if (auction == null) {
             return;
@@ -230,6 +278,13 @@ public class LiveAuctionController extends BaseController implements AuctionEven
     }
 
     // Bật/tắt nút theo vai trò, trạng thái phiên và thời gian còn lại.
+    /*
+     * Ai gọi : render(), tick() mỗi giây, onNewBid().
+     * Luật   : chỉ Bidder thấy khu đặt giá; chỉ bấm được khi RUNNING và còn giờ;
+     *          nút Tắt tự động chỉ bật khi đang có auto-bid; nút Hủy phiên chỉ hiện
+     *          cho người bán sở hữu phiên hoặc Admin, khi phiên OPEN/RUNNING.
+     *          Đây chỉ là giao diện; server vẫn kiểm tra lại mọi luật.
+     */
     private void updateControls() {
         UserDTO user = user();
         AuctionStatus status = auction.getStatus();
@@ -253,6 +308,20 @@ public class LiveAuctionController extends BaseController implements AuctionEven
     }
 
     // [TIEU CHI 5 - Chức năng đấu giá] Người dùng bấm 'Đặt giá' -> gửi yêu cầu lên server.
+    /*
+     * placeBid() - nút "Đặt giá" (live_auction.fxml: onAction="#placeBid"; Enter ở ô số tiền cũng gọi).
+     * Luồng  : Formats.parseMoney (sai thì báo lỗi, dừng) -> khóa nút -> luồng nền:
+     *          AuctionClient.placeBid (PLACE_BID_REQUEST) -> ClientHandler.handlePlaceBid
+     *          (lấy Bidder từ kết nối đã đăng nhập) -> AuctionManager.getAuction
+     *          -> Auction.placeBid: khóa bidLock -> validateBidder / validateAuctionAcceptsBids
+     *          / validateAmount -> recordBid -> moveReservedFunds (khóa tiền mình, trả
+     *          tiền người dẫn đầu cũ) -> applyAntiSniping -> resolveAutoBids -> mở khóa
+     *          -> notifyObservers -> AuctionNetworkBroadcaster.onNewBid -> broadcast
+     *          NEW_BID_NOTIFICATION -> MỌI client (kể cả mình) chạy onNewBid() bên dưới.
+     *          Phản hồi ACTION_SUCCESS -> "Đặt giá ... thành công" + refreshProfile.
+     * Lỗi    : giá thấp, thiếu tiền, phiên đã đóng... -> server trả ACTION_FAILED kèm lý do,
+     *          request() hiện lên messageLabel. Nút được bật lại ở lần updateControls sau.
+     */
     @FXML
     private void placeBid() {
         BigDecimal amount;
@@ -270,6 +339,15 @@ public class LiveAuctionController extends BaseController implements AuctionEven
     }
 
     // [TIEU CHI 14 - Auto-Bidding] Người dùng bật đấu giá tự động.
+    /*
+     * enableAutoBid() - nút "Bật tự động" (live_auction.fxml: #enableAutoBid).
+     * Luồng  : đọc giá tối đa + bước tự động -> AuctionClient.setAutoBid
+     *          (SET_AUTO_BID_REQUEST, AutoBidRequestPayload) -> ClientHandler.handleSetAutoBid
+     *          -> findAuction -> Auction.registerAutoBid: thêm/thay AutoBid trong
+     *          PriorityQueue rồi resolveAutoBids có thể đặt giá ngay (có lượt mới thì
+     *          broadcast NEW_BID như đặt tay) -> "Đã bật đấu giá tự động..." -> loadDetail
+     *          + refreshProfile. Không đủ tiền cho lượt kế tiếp thì báo không bật được.
+     */
     @FXML
     private void enableAutoBid() {
         BigDecimal max;
@@ -288,6 +366,12 @@ public class LiveAuctionController extends BaseController implements AuctionEven
         }, messageLabel);
     }
 
+    /*
+     * disableAutoBid() - nút "Tắt" (live_auction.fxml: #disableAutoBid).
+     * Luồng  : AuctionClient.cancelAutoBid (CANCEL_AUTO_BID_REQUEST) -> ClientHandler.handleCancelAutoBid
+     *          -> Auction.cancelAutoBid(id) xóa cấu hình khỏi PriorityQueue
+     *          -> "Đã tắt đấu giá tự động" -> loadDetail(). Giá đã đặt vẫn giữ nguyên.
+     */
     @FXML
     private void disableAutoBid() {
         request(() -> client().cancelAutoBid(auctionId), payload -> {
@@ -296,6 +380,17 @@ public class LiveAuctionController extends BaseController implements AuctionEven
         }, messageLabel);
     }
 
+    /*
+     * cancelAuction() - nút "Hủy phiên" (live_auction.fxml: #cancelAuction), chỉ chủ phiên / Admin thấy.
+     * Luồng  : hộp thoại xác nhận (Cancel thì dừng) -> AuctionClient.cancelAuction
+     *          (CANCEL_AUCTION_REQUEST) -> ClientHandler.handleCancelAuction
+     *          -> AuctionManager.getAuction -> Auction.cancelAuction(User): kiểm tra là
+     *          người bán sở hữu hoặc Admin -> cancelAuction() private: hoàn tiền người
+     *          dẫn đầu (releaseAuctionFunds), sản phẩm + phiên CANCELED, xóa auto-bid
+     *          -> notifyObservers -> Broadcaster gửi AUCTION_UPDATED + AUCTION_CLOSED("CANCELED")
+     *          cho mọi client -> phản hồi ACTION_SUCCESS -> thông báo + loadDetail().
+     * Lỗi    : phiên đã kết thúc (PAID/FINISHED) hoặc đã hủy -> server báo không hủy được.
+     */
     @FXML
     private void cancelAuction() {
         if (!confirm("Hủy phiên này? Tiền đang giữ sẽ được hoàn cho người đặt giá.")) {
@@ -307,6 +402,7 @@ public class LiveAuctionController extends BaseController implements AuctionEven
         }, messageLabel);
     }
 
+    // back() - nút "← Danh sách" (#back): onHide() màn hình này rồi mở lại AuctionListController.
     @FXML
     private void back() {
         navigation.show(NavigationManager.AUCTION_LIST);
@@ -316,6 +412,11 @@ public class LiveAuctionController extends BaseController implements AuctionEven
 
     // [TIEU CHI 8 - Realtime] Nhận lượt đặt mới từ server -> Platform.runLater cập nhật giá, lịch sử, biểu đồ.
     // [TIEU CHI 16 - Bid History Visualization] Thêm điểm mới vào biểu đồ (addChartPoint).
+    /*
+     * Ai gọi : AuctionClient.handleBroadcast trên luồng mạng "client-network-listener".
+     * Bỏ qua sự kiện của phiên khác. Phải dùng Platform.runLater vì chỉ luồng giao diện
+     * được sửa control.
+     */
     @Override
     public void onNewBid(BidNotificationPayload bid) {
         if (!bid.getAuctionId().equals(auctionId)) {
@@ -344,6 +445,13 @@ public class LiveAuctionController extends BaseController implements AuctionEven
         });
     }
 
+    /*
+     * onAuctionClosed() - sự kiện: phiên này kết thúc hoặc bị hủy.
+     * Ai gọi : AuctionClient.handleBroadcast khi nhận AUCTION_CLOSED_NOTIFICATION
+     *          (Broadcaster gửi khi hết giờ hoặc khi phiên bị hủy).
+     * Làm gì : hiện kết quả (bị hủy / không người thắng / người thắng + giá, đã tự trừ
+     *          tiền) rồi tải lại số dư.
+     */
     @Override
     public void onAuctionClosed(AuctionClosedNotificationPayload closed) {
         if (!closed.getAuctionId().equals(auctionId)) {
@@ -362,6 +470,11 @@ public class LiveAuctionController extends BaseController implements AuctionEven
         });
     }
 
+    /*
+     * onAuctionUpdated() - sự kiện: phiên này đổi trạng thái (OPEN -> RUNNING, -> PAID...).
+     * Ai gọi : AuctionClient.handleBroadcast khi nhận AUCTION_UPDATED_NOTIFICATION.
+     * Làm gì : tải lại chi tiết (loadDetail) để nhãn trạng thái và các nút đúng.
+     */
     @Override
     public void onAuctionUpdated(AuctionDTO updated) {
         if (updated.getAuctionId().equals(auctionId)) {

@@ -24,9 +24,11 @@ public class CreateAuctionRequestPayload implements Serializable {
     // Bật chống bid phút chót cho phiên này.
     private boolean antiSnipingEnabled;
 
+    // Constructor rỗng. Ai gọi: SellerDashboardController.createAuction() rồi set từng trường.
     public CreateAuctionRequestPayload() {
     }
 
+    // Constructor đầy đủ (dùng trong test). Server đọc payload ở ClientHandler.handleCreateAuction.
     public CreateAuctionRequestPayload(
             String itemName,
             String itemCategory,
@@ -46,86 +48,107 @@ public class CreateAuctionRequestPayload implements Serializable {
         this.sellerId = sellerId;
     }
 
+    // getItemId() - trả về mã sản phẩm.
     public String getItemId() {
         return itemId;
     }
 
+    // setItemId() - gán mã sản phẩm.
     public void setItemId(String itemId) {
         this.itemId = itemId;
     }
 
+    // isAntiSnipingEnabled() - hỏi: có bật chống bắn tỉa (gia hạn khi đặt giá sát giờ) không.
     public boolean isAntiSnipingEnabled() {
         return antiSnipingEnabled;
     }
 
+    // setAntiSnipingEnabled() - gán có bật chống bắn tỉa (gia hạn khi đặt giá sát giờ) không.
     public void setAntiSnipingEnabled(boolean antiSnipingEnabled) {
         this.antiSnipingEnabled = antiSnipingEnabled;
     }
 
+    // getItemName() - trả về tên sản phẩm.
     public String getItemName() {
         return itemName;
     }
 
+    // setItemName() - gán tên sản phẩm.
     public void setItemName(String itemName) {
         this.itemName = itemName;
     }
 
+    // getItemCategory() - trả về loại sản phẩm.
     public String getItemCategory() {
         return itemCategory;
     }
 
+    // setItemCategory() - gán loại sản phẩm.
     public void setItemCategory(String itemCategory) {
         this.itemCategory = itemCategory;
     }
 
+    // getDescription() - trả về mô tả.
     public String getDescription() {
         return description;
     }
 
+    // setDescription() - gán mô tả.
     public void setDescription(String description) {
         this.description = description;
     }
 
+    // getStartingPrice() - trả về giá khởi điểm.
     public BigDecimal getStartingPrice() {
         return startingPrice;
     }
 
+    // setStartingPrice() - gán giá khởi điểm.
     public void setStartingPrice(BigDecimal startingPrice) {
         this.startingPrice = startingPrice;
     }
 
+    // getMinimumIncrement() - trả về bước giá tối thiểu.
     public BigDecimal getMinimumIncrement() {
         return minimumIncrement;
     }
 
+    // setMinimumIncrement() - gán bước giá tối thiểu.
     public void setMinimumIncrement(BigDecimal minimumIncrement) {
         this.minimumIncrement = minimumIncrement;
     }
 
+    // getStartTime() - trả về giờ bắt đầu phiên.
     public LocalDateTime getStartTime() {
         return startTime;
     }
 
+    // setStartTime() - gán giờ bắt đầu phiên.
     public void setStartTime(LocalDateTime startTime) {
         this.startTime = startTime;
     }
 
+    // getEndTime() - trả về giờ kết thúc phiên.
     public LocalDateTime getEndTime() {
         return endTime;
     }
 
+    // setEndTime() - gán giờ kết thúc phiên.
     public void setEndTime(LocalDateTime endTime) {
         this.endTime = endTime;
     }
 
+    // getSellerId() - trả về mã người bán.
     public String getSellerId() {
         return sellerId;
     }
 
+    // setSellerId() - gán mã người bán.
     public void setSellerId(String sellerId) {
         this.sellerId = sellerId;
     }
 
+    // toString() - chuỗi tóm tắt để in log.
     @Override
     public String toString() {
         return "CreateAuctionRequestPayload{" +

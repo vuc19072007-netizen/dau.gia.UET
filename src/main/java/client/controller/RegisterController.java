@@ -36,12 +36,26 @@ public class RegisterController extends BaseController {
     @FXML
     private Label messageLabel;
 
+    /*
+     * initialize() - FXMLLoader tự gọi sau khi gắn xong các @FXML.
+     * Làm gì : đổ 2 lựa chọn vai trò (Người mua / Người bán) vào ô chọn, chọn sẵn Người mua.
+     *          Không có ADMIN: admin không đăng ký qua giao diện.
+     */
     @FXML
     private void initialize() {
         roleBox.setItems(FXCollections.observableArrayList(BIDDER, SELLER));
         roleBox.getSelectionModel().selectFirst();
     }
 
+    /*
+     * register() - nút "Đăng ký" (register.fxml: onAction="#register").
+     * Luồng  : kiểm tra nhanh ở client (không trống, mật khẩu nhập lại khớp) ->
+     *          luồng nền: session.connect() -> AuctionClient.register (REGISTER_REQUEST)
+     *          -> server ClientHandler.handleRegister -> AuctionManager.register
+     *          (kiểm tra 10 số, 8-15 ký tự, trùng SĐT; tạo new Bidder/new Seller)
+     *          -> thành công: quay về đăng nhập kèm "Đăng ký thành công. Hãy đăng nhập.";
+     *             thất bại: hiện lý do server trả.
+     */
     @FXML
     private void register() {
         String name = text(nameField);
@@ -74,10 +88,12 @@ public class RegisterController extends BaseController {
         });
     }
 
+    // text() - đọc ô nhập, cắt khoảng trắng hai đầu; ô null thì trả "". Chỉ register() dùng.
     private static String text(TextField field) {
         return field.getText() == null ? "" : field.getText().trim();
     }
 
+    // backToLogin() - link "Đã có tài khoản? Đăng nhập" (#backToLogin): quay về màn hình đăng nhập.
     @FXML
     private void backToLogin() {
         navigation.show(NavigationManager.LOGIN);

@@ -54,6 +54,12 @@ public class AdminController extends BaseController {
     private final ObservableList<UserDTO> users = FXCollections.observableArrayList();
     private final ObservableList<AuctionDTO> auctions = FXCollections.observableArrayList();
 
+    /*
+     * initialize() - FXMLLoader tự gọi sau khi nạp admin.fxml.
+     * Làm gì : gắn cột bảng tài khoản và bảng phiên; đặt luật bật/tắt nút theo dòng
+     *          đang chọn (Khóa: tài khoản đang hoạt động, không phải admin; Mở khóa:
+     *          tài khoản đang bị khóa; Hủy phiên: phiên chưa PAID/CANCELED).
+     */
     @FXML
     private void initialize() {
         AuctionListController.bind(userNameColumn, UserDTO::getName);
@@ -83,17 +89,32 @@ public class AdminController extends BaseController {
         cancelAuctionButton.setDisable(true);
     }
 
+    // onShow() - mở màn hình (nút "Quản trị" ở AuctionListController, chỉ Admin thấy) -> reload().
     @Override
     public void onShow(Object parameter) {
         reload();
     }
 
+    /*
+     * reload() - nút "Tải lại" (#reload), cũng được onShow và sau mỗi thao tác gọi.
+     * Luồng  : GET_USERS_REQUEST -> ClientHandler.handleGetUsers (requireAdmin) ->
+     *          AuctionManager.getAllUsers -> List<UserDTO>;
+     *          GET_AUCTIONS_REQUEST -> handleGetAuctions -> List<AuctionDTO>.
+     */
     @FXML
     private void reload() {
         run(() -> client().getUsers(), users::setAll, messageLabel);
         run(() -> client().getAuctions(), auctions::setAll, messageLabel);
     }
 
+    /*
+     * ban() - nút "Khóa" (#ban).
+     * Luồng  : hộp xác nhận -> AuctionClient.banUser (BAN_USER_REQUEST, mã người dùng)
+     *          -> ClientHandler.handleSetUserActive(message, false): requireAdmin ->
+     *          AuctionManager.getUser -> Admin.banUser(target) (setActive(false))
+     *          -> ok(UserDTO) -> "Đã khóa ..." -> reload(). Tài khoản bị khóa không
+     *          đăng nhập được nữa (handleLogin kiểm tra isActive).
+     */
     @FXML
     private void ban() {
         UserDTO selected = userTable.getSelectionModel().getSelectedItem();
@@ -106,6 +127,11 @@ public class AdminController extends BaseController {
         }, messageLabel);
     }
 
+    /*
+     * unban() - nút "Mở khóa" (#unban).
+     * Luồng  : AuctionClient.unbanUser (UNBAN_USER_REQUEST) -> handleSetUserActive(message, true)
+     *          -> Admin.unBanUser(target) -> "Đã mở khóa ..." -> reload().
+     */
     @FXML
     private void unban() {
         UserDTO selected = userTable.getSelectionModel().getSelectedItem();
@@ -118,6 +144,12 @@ public class AdminController extends BaseController {
         }, messageLabel);
     }
 
+    /*
+     * cancelAuction() - nút "Hủy phiên" (#cancelAuction) của Admin.
+     * Luồng  : giống nút hủy của người bán: CANCEL_AUCTION_REQUEST -> ClientHandler.handleCancelAuction
+     *          -> Auction.cancelAuction(User) (Admin được hủy mọi phiên) -> hoàn tiền người
+     *          dẫn đầu, CANCELED -> broadcast AUCTION_UPDATED + AUCTION_CLOSED -> reload().
+     */
     @FXML
     private void cancelAuction() {
         AuctionDTO selected = auctionTable.getSelectionModel().getSelectedItem();
@@ -130,6 +162,7 @@ public class AdminController extends BaseController {
         }, messageLabel);
     }
 
+    // back() - nút "← Danh sách" (#back): quay về AuctionListController.
     @FXML
     private void back() {
         navigation.show(NavigationManager.AUCTION_LIST);
