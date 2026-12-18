@@ -25,7 +25,7 @@ Bài tập lớn môn Lập trình nâng cao (UET, HK II 2025–2026). Hệ th�
 | Quản lý sản phẩm (CRUD) | Seller thêm, sửa, xóa sản phẩm của **chính mình** (Điện tử, Nghệ thuật, Phương tiện). Không sửa/xóa được sản phẩm đang đấu giá hoặc đã bán. |
 | Tham gia đấu giá | Giá đặt phải ≥ giá hiện tại + bước giá và không vượt số dư khả dụng. Tiền được giữ (lock) cho người dẫn đầu, hoàn lại ngay khi bị vượt giá. |
 | Cập nhật realtime | Giá mới, lịch sử và trạng thái phiên được server đẩy tới mọi client đang mở, không cần tải lại. |
-| Kết thúc phiên | Đồng hồ server tự mở phiên khi tới giờ và tự đóng khi hết giờ, xác định người thắng. Có người thắng thì tự trừ tiền đã khóa và chuyển cho người bán (PAID), phiên không bị treo chờ thanh toán. Seller/Admin hủy phiên thì tiền đang giữ được hoàn. |
+| Kết thúc phiên | Đồng hồ server tự mở phiên khi tới giờ và tự đóng khi hết giờ, xác định người thắng. Người thắng thanh toán; chặn thanh toán hai lần. Seller/Admin hủy phiên thì tiền đang giữ được hoàn. |
 | Ví | Bidder nạp tiền; xem số dư khả dụng và số tiền đang giữ. |
 | Xử lý lỗi | Ngoại lệ riêng `InvalidBidException`, `AuctionStateException`, `InsufficientFundsException`; mọi lỗi được gửi về client kèm lý do để hiển thị. |
 
@@ -107,7 +107,7 @@ Dữ liệu mẫu có 3 phiên đang chạy (một phiên ngắn 5 phút bật A
 3. A đặt giá: B thấy giá, lịch sử và biểu đồ cập nhật ngay. B đặt thấp hơn mức tối thiểu: thấy lý do bị từ chối, giá hai bên giữ nguyên.
 4. B bật đấu giá tự động với giá tối đa cao hơn; A đặt tiếp và thấy B tự trả giá lại.
 5. Đặt giá trong 30 giây cuối: giờ kết thúc được gia hạn trên cả hai máy.
-6. Hết giờ: server tự trừ tiền đã khóa của người thắng, chuyển cho người bán; phiên thành "Đã thanh toán".
+6. Hết giờ: người thắng thấy nút Thanh toán.
 7. Đăng nhập Seller: thêm sản phẩm, tạo phiên; các client đang mở danh sách thấy phiên mới.
 8. Đăng nhập Admin: khóa một Bidder, thử đăng nhập lại bằng tài khoản đó.
 
@@ -164,7 +164,7 @@ Kiểm chứng bằng test: hai luồng cùng đặt một mức giá (lặp 20 
 
 Mọi gói tin là một `NetworkMessage` (loại, payload, trạng thái, lỗi) gửi bằng `ObjectOutputStream`. Ba nhóm:
 
-- **Request** (client → server): `LOGIN`, `REGISTER`, `LOGOUT`, `GET_AUCTIONS`, `GET_AUCTION_DETAIL`, `PLACE_BID`, `SET_AUTO_BID`, `CANCEL_AUTO_BID`, `CANCEL_AUCTION`, `CREATE_AUCTION`, `GET_MY_ITEMS`, `ADD_ITEM`, `UPDATE_ITEM`, `DELETE_ITEM`, `GET_PROFILE`, `DEPOSIT`, `GET_USERS`, `BAN_USER`, `UNBAN_USER`.
+- **Request** (client → server): `LOGIN`, `REGISTER`, `LOGOUT`, `GET_AUCTIONS`, `GET_AUCTION_DETAIL`, `PLACE_BID`, `SET_AUTO_BID`, `CANCEL_AUTO_BID`, `PAY_AUCTION`, `CANCEL_AUCTION`, `CREATE_AUCTION`, `GET_MY_ITEMS`, `ADD_ITEM`, `UPDATE_ITEM`, `DELETE_ITEM`, `GET_PROFILE`, `DEPOSIT`, `GET_USERS`, `BAN_USER`, `UNBAN_USER`.
 - **Response** (server → client gửi yêu cầu): `LOGIN_RESPONSE`, `ACTION_SUCCESS`, `ACTION_FAILED` (kèm lý do).
 - **Broadcast** (server → mọi client): `NEW_BID_NOTIFICATION` (kèm giờ kết thúc mới), `AUCTION_UPDATED_NOTIFICATION`, `AUCTION_CLOSED_NOTIFICATION`.
 
@@ -223,7 +223,7 @@ Trong IntelliJ, bấm **Ctrl + Shift + F** rồi gõ `TIEU CHI 7` để xem mọ
 | 2 | OOP (đóng gói, kế thừa, đa hình, trừu tượng) | 1.0 | `Entity`, `User`, `Bidder`, `Item.getCategory()`, `Payable`, `Biddable` |
 | 3 | Design Patterns | 1.0 | Singleton `AuctionManager`; Factory Method `factory/*`; Observer `AuctionObserver`, `Auction`, `AuctionNetworkBroadcaster`; DTO |
 | 4 | Quản lý người dùng, sản phẩm | 1.0 | `AuctionManager` (register, login, addItem...), `ClientHandler`, Admin/Seller controller |
-| 5 | Chức năng đấu giá | 1.0 | `Auction` (placeBid, updateTime, closeAndSettle, cancelAuction) |
+| 5 | Chức năng đấu giá | 1.0 | `Auction` (placeBid, updateTime, payAuction, cancelAuction) |
 | 6 | Xử lý lỗi & ngoại lệ | 1.0 | `exception/*`, các hàm validate trong `Auction`, `ClientHandler`, `BaseController.describe` |
 | 7 | Xử lý đồng thời | 1.0 | `bidLock` trong `Auction`, ví `synchronized`, đồng hồ, thread pool server, luồng client |
 | 8 | Realtime update | 0.5 | `Auction.notifyObservers` -> `AuctionNetworkBroadcaster` -> `AuctionServer.broadcast` -> `AuctionClient` -> `LiveAuctionController.onNewBid` |

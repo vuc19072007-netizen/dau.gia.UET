@@ -74,6 +74,7 @@
                         </HBox>
                     </VBox>
                     <HBox spacing="8">
+                        <Button fx:id="payButton" text="Thanh toán" styleClass="primary" onAction="#pay"/>
                         <Button fx:id="cancelButton" text="Hủy phiên" styleClass="danger" onAction="#cancelAuction"/>
                     </HBox>
                     <Label fx:id="messageLabel" styleClass="message" wrapText="true"/>

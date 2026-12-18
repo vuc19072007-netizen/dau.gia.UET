@@ -98,7 +98,8 @@ class IntegrationTest {
                     Thread.sleep(10);
                 }
                 auction.finishAuction();
-        // Có người thắng nên kết thúc là tự thanh toán luôn.
+        assertEquals(AuctionStatus.FINISHED, auction.getStatus());
+        auction.payAuction(winner);
         assertEquals(AuctionStatus.PAID, auction.getStatus());
 
         // Người thắng trả 590, còn 10000 - 590 = 9410.

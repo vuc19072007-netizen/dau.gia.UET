@@ -89,14 +89,10 @@ class AuctionTest {
         running(); assertThrows(IllegalStateException.class, auction::finishAuction);
         assertEquals(AuctionStatus.RUNNING, auction.getStatus());
     }
-    // Hết giờ có người thắng: tự trừ tiền đã khóa của người thắng, không cần bấm thanh toán.
-    @Test void finishesAndPaysWinnerAutomatically() throws InterruptedException {
+    @Test void finishesAndKeepsWinnerMoneyReserved() throws InterruptedException {
         runningWithNearEnd(); auction.placeBid(a, money(110)); auction.placeBid(b, money(150)); finish();
-        assertEquals(AuctionStatus.PAID, auction.getStatus());
-        assertEquals(ItemStatus.SOLD, auction.getItem().getStatus());
-        assertSame(b, auction.getHighestBid().getBidder());
-        eq(a.getLockedBalance(), 0); eq(a.getBalance(), 1000);
-        eq(b.getLockedBalance(), 0); eq(b.getBalance(), 850); eq(seller.getBalance(), 150);
+        assertEquals(AuctionStatus.FINISHED, auction.getStatus());
+        assertSame(b, auction.getHighestBid().getBidder()); eq(a.getLockedBalance(), 0); eq(b.getLockedBalance(), 150);
     }
     @Test void finishesWithoutBidsAsUnsold() throws InterruptedException {
         runningWithNearEnd(); finish(); assertNull(auction.getHighestBid());
@@ -116,23 +112,31 @@ class AuctionTest {
         other.startAuction(); other.placeBid(a, money(200)); auction.cancelAuction(seller);
         eq(a.getLockedBalance(), 200); other.cancelAuction(seller); eq(a.getLockedBalance(), 0);
     }
-    // Tiền chỉ chuyển đúng một lần: kết thúc lần hai bị từ chối, số dư không đổi.
-    @Test void automaticPaymentHappensExactlyOnce() throws InterruptedException {
+    @Test void paymentTransfersMoneyExactlyOnce() throws InterruptedException {
         runningWithNearEnd(); auction.placeBid(a, money(110)); finish();
-        eq(a.getBalance(), 890); eq(seller.getBalance(), 110); eq(a.getLockedBalance(), 0);
-        assertThrows(IllegalStateException.class, auction::finishAuction);
-        auction.updateTime();
-        eq(a.getBalance(), 890); eq(seller.getBalance(), 110);
+        assertThrows(IllegalArgumentException.class, () -> auction.payAuction(b));
+        auction.payAuction(a); eq(a.getBalance(), 890); eq(seller.getBalance(), 110); eq(a.getLockedBalance(), 0);
+        assertEquals(AuctionStatus.PAID, auction.getStatus()); assertEquals(ItemStatus.SOLD, auction.getItem().getStatus());
+        assertThrows(IllegalStateException.class, () -> auction.payAuction(a));
+    }
+    // Ba test dưới đây kiểm tra việc so sánh người dùng theo mã (getId())
+    // trong payAuction() và cancelAuction().
+
+    // Bản sao cùng mã với người thắng phải thanh toán được.
+    @Test void winnerCopyWithSameIdCanPay() throws InterruptedException {
+        // Phiên sắp hết giờ, a đặt 110 rồi chờ phiên kết thúc: a là người thắng.
+        runningWithNearEnd(); auction.placeBid(a, money(110)); finish();
+        // Tạo đối tượng MỚI nhưng truyền lại đúng mã của a (constructor có id).
+        // Giống tình huống server nhận lại người dùng qua mạng hoặc đọc từ file.
+        // Bản sao này chưa nạp tiền nên số dư của nó bằng 0.
+        Bidder copy = new Bidder(a.getId(), "A", "0987654321", "password1", "HN");
+        // Không ném lỗi nghĩa là phiên đã nhận ra copy chính là người thắng.
+        auction.payAuction(copy);
+        // Tiền phải trừ trên a (đối tượng phiên đang giữ): 1000 - 110 = 890.
+        // Bản sao không bị đụng tới, người bán nhận đủ 110.
+        eq(a.getBalance(), 890); eq(copy.getBalance(), 0); eq(seller.getBalance(), 110);
         assertEquals(AuctionStatus.PAID, auction.getStatus());
     }
-    // Phiên đã thanh toán xong thì không hủy được nữa (tiền đã sang người bán).
-    @Test void paidAuctionCannotBeCancelled() throws InterruptedException {
-        runningWithNearEnd(); auction.placeBid(a, money(110)); finish();
-        assertThrows(IllegalStateException.class, () -> auction.cancelAuction(seller));
-        eq(seller.getBalance(), 110);
-    }
-    // Hai test dưới đây kiểm tra việc so sánh người dùng theo mã (getId())
-    // trong cancelAuction().
 
     // Bản sao cùng mã với người bán phải hủy được phiên.
     @Test void sellerCopyWithSameIdCanCancel() {
@@ -204,12 +208,11 @@ class AuctionTest {
         eq(other.getLockedBalance(), 0);
     }
 
-    // Đồng hồ hết giờ: tự thanh toán đúng một lần dù updateTime() chạy nhiều lần.
-    @Test void clockPaysWinnerOnlyOnce() throws InterruptedException {
+    // Người thắng còn hoạt động thì đồng hồ không được tự hủy phiên.
+    @Test void activeWinnerAuctionStaysFinished() throws InterruptedException {
         runningWithNearEnd(); auction.placeBid(a, money(110));
         awaitEnd(); auction.updateTime(); auction.updateTime();
-        assertEquals(AuctionStatus.PAID, auction.getStatus());
-        eq(a.getLockedBalance(), 0); eq(a.getBalance(), 890); eq(seller.getBalance(), 110);
+        assertEquals(AuctionStatus.FINISHED, auction.getStatus()); eq(a.getLockedBalance(), 110);
     }
 
     @Test void timeUpdateOpensAndClosesAuction() throws InterruptedException {

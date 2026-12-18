@@ -136,6 +136,7 @@ public class ClientHandler implements Runnable {
                 case GET_AUCTIONS_REQUEST -> handleGetAuctions();
                 case CREATE_AUCTION_REQUEST -> handleCreateAuction(message);
                 case PLACE_BID_REQUEST -> handlePlaceBid(message);
+                case PAY_AUCTION_REQUEST -> handlePayAuction(message);
                 case CANCEL_AUCTION_REQUEST -> handleCancelAuction(message);
                 case GET_AUCTION_DETAIL_REQUEST -> handleGetAuctionDetail(message);
                 case GET_PROFILE_REQUEST -> handleGetProfile();
@@ -405,9 +406,72 @@ public class ClientHandler implements Runnable {
     }
 
     /*
+     * handlePayAuction() - PAY_AUCTION_REQUEST, từ nút "Thanh toán" (LiveAuctionController.pay()).
+     * Luồng  : đã đăng nhập? là Bidder? -> mã phiên -> AuctionManager.getAuction
+     *          -> Auction.payAuction(bidder): phiên phải FINISHED và đúng người thắng
+     *          -> trừ tiền đã khóa của người thắng, cộng cho người bán, sản phẩm SOLD,
+     *          phiên PAID, notifyObservers -> Broadcaster gửi AUCTION_UPDATED
+     *          -> trả ACTION_SUCCESS "Thanh toán phiên đấu giá thành công!". Lỗi -> ACTION_FAILED.
+     */
+    private void handlePayAuction(NetworkMessage message) {
+        if (authenticatedUser == null) {
+            sendMessage(NetworkMessage.createErrorResponse(
+                    MessageType.ACTION_FAILED,
+                    "Vui lòng đăng nhập trước khi thanh toán"
+            ));
+            return;
+        }
+
+        if (!(authenticatedUser instanceof Bidder bidder)) {
+            sendMessage(NetworkMessage.createErrorResponse(
+                    MessageType.ACTION_FAILED,
+                    "Chỉ tài khoản người mua (Bidder) mới có thể thanh toán phiên đấu giá"
+            ));
+            return;
+        }
+
+        try {
+            String auctionId = message.getPayloadAs(String.class);
+            if (auctionId == null || auctionId.isBlank()) {
+                sendMessage(NetworkMessage.createErrorResponse(
+                        MessageType.ACTION_FAILED,
+                        "Mã phiên đấu giá thanh toán không được để trống"
+                ));
+                return;
+            }
+
+            Auction auction = AuctionManager.getInstance().getAuction(auctionId);
+            if (auction == null) {
+                sendMessage(NetworkMessage.createErrorResponse(
+                        MessageType.ACTION_FAILED,
+                        "Không tìm thấy phiên đấu giá có mã: " + auctionId
+                ));
+                return;
+            }
+
+            auction.payAuction(bidder);
+
+            LOGGER.info(() -> String.format(
+                    "Thanh toán thành công: %s đã thanh toán phiên %s",
+                    bidder.getName(),
+                    auctionId
+            ));
+
+            sendMessage(NetworkMessage.createSuccessResponse(
+                    MessageType.ACTION_SUCCESS,
+                    "Thanh toán phiên đấu giá thành công!"
+            ));
+
+        } catch (Exception e) {
+            LOGGER.warning(() -> "Thanh toán phiên thất bại: " + e.getMessage());
+            sendMessage(NetworkMessage.createErrorResponse(MessageType.ACTION_FAILED, e.getMessage()));
+        }
+    }
+
+    /*
      * handleCancelAuction() - CANCEL_AUCTION_REQUEST, từ nút "Hủy phiên" (LiveAuction / SellerDashboard / Admin).
      * Luồng  : đã đăng nhập? là Seller/Admin? -> mã phiên -> AuctionManager.getAuction
-     *          -> Auction.cancelAuction(user): kiểm tra chủ phiên/Admin, phiên còn OPEN/RUNNING,
+     *          -> Auction.cancelAuction(user): kiểm tra chủ phiên/Admin, phiên chưa PAID/CANCELED,
      *          hoàn tiền người dẫn đầu, CANCELED, notifyObservers -> Broadcaster gửi
      *          AUCTION_UPDATED + AUCTION_CLOSED -> trả ACTION_SUCCESS. Lỗi -> ACTION_FAILED kèm lý do.
      */

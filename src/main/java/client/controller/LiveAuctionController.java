@@ -35,8 +35,8 @@ import model.auction.AuctionStatus;
  * - Người khác đặt giá: server phát NEW_BID_NOTIFICATION, màn hình cập nhật giá,
  *   lịch sử và biểu đồ ngay, không cần tải lại.
  * - Đồng hồ đếm ngược chạy bằng Timeline mỗi giây trên luồng giao diện.
- * - Hết giờ hoặc phiên đóng: khóa nút đặt giá, hiện kết quả. Có người thắng thì
- *   server đã tự trừ tiền, màn hình tải lại số dư.
+ * - Hết giờ hoặc phiên đóng: khóa nút đặt giá, hiện kết quả, người thắng thấy
+ *   nút Thanh toán.
  */
 // [TIEU CHI 10 - MVC + DAO] Controller màn hình phiên đang diễn ra (View: live_auction.fxml).
 // [TIEU CHI 8 - Realtime] Cài AuctionEventListener để nhận cập nhật realtime.
@@ -83,6 +83,8 @@ public class LiveAuctionController extends BaseController implements AuctionEven
     private Button autoOffButton;
     @FXML
     private Label autoStatusLabel;
+    @FXML
+    private Button payButton;
     @FXML
     private Button cancelButton;
     @FXML
@@ -170,7 +172,7 @@ public class LiveAuctionController extends BaseController implements AuctionEven
      * refreshProfile() - hỏi server số dư mới: "Khả dụng ... · Đang giữ ...".
      * Luồng  : AuctionClient.refreshProfile (GET_PROFILE_REQUEST) -> handleGetProfile -> UserDTO.
      * Ai gọi : onShow, sau khi đặt giá / bật auto-bid, khi có lượt đặt mới (có thể mình
-     *          bị vượt giá, tiền được trả lại) và khi phiên kết thúc (tiền đã bị trừ).
+     *          bị vượt giá, tiền được trả lại) khi phiên kết thúc, và sau khi bấm Thanh toán (tiền bị trừ).
      *          Admin, người không có ví: ẩn nhãn, không gọi server.
      */
     private void refreshProfile() {
@@ -282,7 +284,9 @@ public class LiveAuctionController extends BaseController implements AuctionEven
      * Ai gọi : render(), tick() mỗi giây, onNewBid().
      * Luật   : chỉ Bidder thấy khu đặt giá; chỉ bấm được khi RUNNING và còn giờ;
      *          nút Tắt tự động chỉ bật khi đang có auto-bid; nút Hủy phiên chỉ hiện
-     *          cho người bán sở hữu phiên hoặc Admin, khi phiên OPEN/RUNNING.
+     *          cho người bán sở hữu phiên hoặc Admin, khi phiên OPEN/RUNNING hoặc FINISHED
+     *          có người thắng mà chưa thanh toán; nút Thanh toán chỉ hiện cho người
+     *          thắng (Bidder dẫn đầu) khi phiên FINISHED.
      *          Đây chỉ là giao diện; server vẫn kiểm tra lại mọi luật.
      */
     private void updateControls() {
@@ -299,9 +303,14 @@ public class LiveAuctionController extends BaseController implements AuctionEven
         autoOnButton.setDisable(!canBid);
         autoOffButton.setDisable(!canBid || auction.getMyAutoBidMax() == null);
 
+        boolean canPay = bidder && status == AuctionStatus.FINISHED && isMeLeading();
+        payButton.setVisible(canPay);
+        payButton.setManaged(canPay);
+
         boolean owner = user != null && user.isSeller() && user.getId().equals(auction.getSellerId());
         boolean admin = user != null && user.isAdmin();
-        boolean cancellable = status == AuctionStatus.OPEN || status == AuctionStatus.RUNNING;
+        boolean cancellable = status == AuctionStatus.OPEN || status == AuctionStatus.RUNNING
+                || (status == AuctionStatus.FINISHED && auction.getHighestBidderId() != null);
         boolean canCancel = (owner || admin) && cancellable;
         cancelButton.setVisible(canCancel);
         cancelButton.setManaged(canCancel);
@@ -381,6 +390,25 @@ public class LiveAuctionController extends BaseController implements AuctionEven
     }
 
     /*
+     * pay() - nút "Thanh toán" (live_auction.fxml: #pay). Chỉ hiện cho người thắng khi phiên FINISHED.
+     * Luồng  : AuctionClient.payAuction (PAY_AUCTION_REQUEST) -> ClientHandler.handlePayAuction
+     *          -> AuctionManager.getAuction -> Auction.payAuction(bidder): khóa bidLock, kiểm tra
+     *          phiên FINISHED + đúng người thắng + tài khoản không bị khóa -> trừ tiền đã khóa
+     *          của người thắng, cộng cho người bán (deposit), sản phẩm SOLD, phiên PAID
+     *          -> notifyObservers -> Broadcaster gửi AUCTION_UPDATED -> "Thanh toán phiên đấu giá
+     *          thành công!" -> loadDetail + refreshProfile (số dư giảm).
+     * Lỗi    : không phải người thắng, phiên chưa kết thúc hoặc đã thanh toán -> ACTION_FAILED.
+     */
+    @FXML
+    private void pay() {
+        request(() -> client().payAuction(auctionId), payload -> {
+            showSuccess(messageLabel, String.valueOf(payload));
+            loadDetail();
+            refreshProfile();
+        }, messageLabel);
+    }
+
+    /*
      * cancelAuction() - nút "Hủy phiên" (live_auction.fxml: #cancelAuction), chỉ chủ phiên / Admin thấy.
      * Luồng  : hộp thoại xác nhận (Cancel thì dừng) -> AuctionClient.cancelAuction
      *          (CANCEL_AUCTION_REQUEST) -> ClientHandler.handleCancelAuction
@@ -389,7 +417,8 @@ public class LiveAuctionController extends BaseController implements AuctionEven
      *          dẫn đầu (releaseAuctionFunds), sản phẩm + phiên CANCELED, xóa auto-bid
      *          -> notifyObservers -> Broadcaster gửi AUCTION_UPDATED + AUCTION_CLOSED("CANCELED")
      *          cho mọi client -> phản hồi ACTION_SUCCESS -> thông báo + loadDetail().
-     * Lỗi    : phiên đã kết thúc (PAID/FINISHED) hoặc đã hủy -> server báo không hủy được.
+     * Lỗi    : phiên đã thanh toán (PAID), đã hủy, hoặc FINISHED không ai đặt -> server báo không hủy được.
+     *          (FINISHED có người thắng nhưng chưa trả tiền thì vẫn hủy được, tiền được hoàn.)
      */
     @FXML
     private void cancelAuction() {
@@ -449,8 +478,8 @@ public class LiveAuctionController extends BaseController implements AuctionEven
      * onAuctionClosed() - sự kiện: phiên này kết thúc hoặc bị hủy.
      * Ai gọi : AuctionClient.handleBroadcast khi nhận AUCTION_CLOSED_NOTIFICATION
      *          (Broadcaster gửi khi hết giờ hoặc khi phiên bị hủy).
-     * Làm gì : hiện kết quả (bị hủy / không người thắng / người thắng + giá, đã tự trừ
-     *          tiền) rồi tải lại số dư.
+     * Làm gì : hiện kết quả (bị hủy / không người thắng / người thắng + giá) rồi tải lại số dư.
+     *          Tiền CHƯA bị trừ: người thắng phải bấm nút "Thanh toán" (pay()).
      */
     @Override
     public void onAuctionClosed(AuctionClosedNotificationPayload closed) {
@@ -463,15 +492,14 @@ public class LiveAuctionController extends BaseController implements AuctionEven
                     : closed.getWinnerId() == null
                         ? "Phiên kết thúc, không có người thắng."
                         : "Phiên kết thúc. Người thắng: " + closed.getWinnerName()
-                            + " với giá " + Formats.money(closed.getFinalPrice())
-                            + ". Đã tự trừ tiền và chuyển cho người bán.";
+                            + " với giá " + Formats.money(closed.getFinalPrice());
             showSuccess(messageLabel, result);
             refreshProfile();
         });
     }
 
     /*
-     * onAuctionUpdated() - sự kiện: phiên này đổi trạng thái (OPEN -> RUNNING, -> PAID...).
+     * onAuctionUpdated() - sự kiện: phiên này đổi trạng thái (OPEN -> RUNNING -> FINISHED, -> PAID khi đã thanh toán, -> CANCELED).
      * Ai gọi : AuctionClient.handleBroadcast khi nhận AUCTION_UPDATED_NOTIFICATION.
      * Làm gì : tải lại chi tiết (loadDetail) để nhãn trạng thái và các nút đúng.
      */

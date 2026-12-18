@@ -80,7 +80,7 @@ public class AuctionNetworkBroadcaster implements AuctionObserver {
     }
 
     /**
-     * Nhận sự kiện thay đổi trạng thái phiên đấu giá (OPEN -> RUNNING -> PAID/FINISHED/CANCELED).
+     * Nhận sự kiện thay đổi trạng thái phiên đấu giá (OPEN -> RUNNING -> FINISHED/CANCELED).
      */
     @Override
     public void onAuctionStatusChanged(Auction auction, AuctionStatus oldStatus, AuctionStatus newStatus) {
@@ -126,13 +126,12 @@ public class AuctionNetworkBroadcaster implements AuctionObserver {
                 winner != null ? winner.getName() : "Không có người thắng"
         ));
 
-        // Có người thắng thì phiên đã tự thanh toán (PAID); không ai đặt thì FINISHED.
-        broadcastAuctionClosed(auction, auction.getStatus().name());
+        broadcastAuctionClosed(auction, AuctionStatus.FINISHED.name());
     }
 
     /*
      * broadcastAuctionClosed() - đóng gói AuctionClosedNotificationPayload (người thắng, giá chốt,
-     * trạng thái PAID/FINISHED/CANCELED) thành AUCTION_CLOSED_NOTIFICATION rồi gửi mọi client.
+     * trạng thái FINISHED hoặc CANCELED) thành AUCTION_CLOSED_NOTIFICATION rồi gửi mọi client.
      * Ai gọi : onAuctionEnded() (hết giờ) và onAuctionStatusChanged() (bị hủy).
      */
     private void broadcastAuctionClosed(Auction auction, String statusName) {

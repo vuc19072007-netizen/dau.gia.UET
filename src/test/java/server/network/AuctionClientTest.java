@@ -203,8 +203,8 @@ class AuctionClientTest {
     }
 
     @Test
-    @DisplayName("Hết giờ, server tự trừ tiền người thắng (không cần bấm thanh toán)")
-    void testAutomaticPayment() throws Exception {
+    @DisplayName("Kiểm tra Bidder thanh toán phiên đấu giá đã thắng")
+    void testPayAuction() throws Exception {
         AuctionManager.getInstance().startClock();
 
         // Tạo phiên kéo dài 1.2 giây để kịp connect, login và placeBid
@@ -230,15 +230,15 @@ class AuctionClientTest {
         );
         assertTrue(bidRes.isSuccess());
 
-        // Chờ đồng hồ Server kết thúc phiên: có người thắng nên tự thanh toán (PAID)
+        // Chờ đồng hồ Server chuyển trạng thái phiên sang FINISHED
         long deadline = System.currentTimeMillis() + 2500;
-        while (shortAuction.getStatus() != AuctionStatus.PAID
+        while (shortAuction.getStatus() != AuctionStatus.FINISHED
                 && System.currentTimeMillis() < deadline) {
             Thread.sleep(50);
         }
-        assertEquals(AuctionStatus.PAID, shortAuction.getStatus());
-        // 50.000.000 - 2.100.000 = 47.900.000; tiền khóa về 0.
-        assertEquals(0, bidder1.getBalance().compareTo(new BigDecimal("47900000")));
-        assertEquals(0, bidder1.getLockedBalance().signum());
+        assertEquals(AuctionStatus.FINISHED, shortAuction.getStatus());
+
+        NetworkMessage payRes = client1.payAuction(shortAuction.getAuctionId());
+        assertTrue(payRes.isSuccess());
     }
 }

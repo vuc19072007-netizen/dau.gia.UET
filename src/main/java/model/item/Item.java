@@ -14,7 +14,7 @@ public abstract class Item extends Entity {
     private String imageLink;
     // Mã (id) của người bán sở hữu sản phẩm. Lưu mã thay vì lưu cả đối tượng Seller
     // để Item không phụ thuộc vào gói user, và để so sánh quyền theo mã người dùng
-    // (cùng cách với closeAndSettle()/cancelAuction() trong Auction).
+    // (cùng cách với payAuction()/cancelAuction() trong Auction).
     // null nghĩa là sản phẩm chưa được gán chủ.
     private String ownerId;
 

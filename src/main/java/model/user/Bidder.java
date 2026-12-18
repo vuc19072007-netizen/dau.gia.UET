@@ -20,7 +20,7 @@ import java.util.UUID;
  *   khả dụng         = balance - lockedBalance  (số được phép đặt giá/rút tiếp).
  * Ví dụ: ví 50tr, đang dẫn đầu phiên A với 30tr -> locked 30tr, khả dụng 20tr.
  * Bị người khác vượt giá ở phiên A -> trả lại 30tr giữ -> khả dụng 50tr.
- * Thắng (hết giờ tự thanh toán) -> balance giảm 30tr, locked giảm 30tr.
+ * Thắng và thanh toán -> balance giảm 30tr, locked giảm 30tr.
  */
 // [TIEU CHI 1 - Thiết kế lớp & cây kế thừa] Bidder kế thừa User.
 // [TIEU CHI 2 - OOP] Inheritance (extends User) + Abstraction (cài 2 interface Payable, Biddable).
@@ -99,7 +99,7 @@ public class Bidder extends User implements Payable, Biddable {
 
     /*
      * payAuctionFunds() - TRẢ TIỀN cho phiên đã thắng.
-     * Ai gọi : Auction.closeAndSettle() khi phiên hết giờ (thanh toán tự động).
+     * Ai gọi : Auction.payAuction().
      * Nhận vào: key của phiên và số tiền phải trả (phải khớp đúng khoản đang giữ).
      * Trả về : không. Không khớp thì ném IllegalStateException.
      * Thanh toán đúng khoản giữ của phiên, đồng thời trừ tổng tiền và tiền khóa.

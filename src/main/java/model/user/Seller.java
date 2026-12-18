@@ -6,7 +6,7 @@ import exception.InsufficientFundsException;
 /*
  * Seller - người bán. Kế thừa User (thông tin tài khoản) và cài Payable (ví tiền).
  * Ví người bán đơn giản hơn Bidder: không có tiền giữ, chỉ có balance.
- * Tiền bán được cộng vào đây khi phiên hết giờ và tự thanh toán (Auction.closeAndSettle -> deposit).
+ * Tiền bán được cộng vào đây khi người thắng thanh toán (Auction.payAuction -> deposit).
  * Mọi hàm ví đều synchronized: Auction khóa ví người bán khi chuyển tiền.
  */
 // [TIEU CHI 1 - Thiết kế lớp & cây kế thừa] Seller kế thừa User.

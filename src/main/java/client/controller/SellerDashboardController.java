@@ -163,7 +163,7 @@ public class SellerDashboardController extends BaseController implements Auction
      * reloadAll() - tải lại cả 3 thứ, giữ lại dòng sản phẩm đang chọn:
      *   1) GET_MY_ITEMS_REQUEST -> ClientHandler.handleGetMyItems -> bảng sản phẩm
      *   2) GET_AUCTIONS_REQUEST -> handleGetAuctions -> showMyAuctions lọc phiên của mình
-     *   3) GET_PROFILE_REQUEST  -> handleGetProfile -> nhãn số dư (tiền bán được cộng vào đây)
+     *   3) GET_PROFILE_REQUEST  -> handleGetProfile -> nhãn số dư (tiền bán được cộng vào đây khi người thắng bấm Thanh toán)
      * Ai gọi : onShow, sau mỗi thao tác thêm/sửa/xóa/tạo/hủy, và onAuctionUpdated.
      */
     private void reloadAll() {
@@ -300,7 +300,8 @@ public class SellerDashboardController extends BaseController implements Auction
      *          -> ClientHandler.handleCreateAuction -> AuctionManager.createAuction (Singleton):
      *          tạo Auction, gắn AuctionNetworkBroadcaster làm observer, sản phẩm -> IN_AUCTION
      *          -> broadcast AUCTION_UPDATED cho mọi client -> "Đã tạo phiên..." -> reloadAll.
-     *          Sau đó đồng hồ "auction-clock" tự chuyển OPEN -> RUNNING -> PAID/FINISHED.
+     *          Sau đó đồng hồ "auction-clock" tự chuyển OPEN -> RUNNING -> FINISHED;
+     *          người thắng bấm "Thanh toán" thì phiên mới thành PAID.
      */
     @FXML
     private void createAuction() {
@@ -363,7 +364,7 @@ public class SellerDashboardController extends BaseController implements Auction
      * cancelAuction() - nút "Hủy phiên" (#cancelAuction) ở bảng phiên của tôi.
      * Luồng  : chặn sẵn phiên PAID/CANCELED -> hộp xác nhận -> AuctionClient.cancelAuction
      *          (CANCEL_AUCTION_REQUEST) -> ClientHandler.handleCancelAuction -> Auction.cancelAuction(User)
-     *          (đúng chủ phiên? phiên còn OPEN/RUNNING?) -> hoàn tiền người dẫn đầu, CANCELED
+     *          (đúng chủ phiên? phiên chưa PAID/CANCELED?) -> hoàn tiền người dẫn đầu, CANCELED
      *          -> broadcast AUCTION_UPDATED + AUCTION_CLOSED -> thông báo + reloadAll.
      */
     @FXML

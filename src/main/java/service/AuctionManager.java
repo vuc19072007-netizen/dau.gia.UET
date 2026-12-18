@@ -331,7 +331,7 @@ public final class AuctionManager {
      * Một phiên cũ được coi là "đã giải quyết, sản phẩm rảnh" khi:
      * - Phiên đã hủy (CANCELED); hoặc
      * - Phiên kết thúc (FINISHED) mà không ai đặt giá.
-     * Các trường hợp còn lại (OPEN, RUNNING, PAID)
+     * Các trường hợp còn lại (OPEN, RUNNING, FINISHED có người thắng, PAID)
      * đều coi là sản phẩm đang bận.
      * Tách thành hàm riêng vì ba nơi cùng cần luật này: đăng phiên mới,
      * sửa sản phẩm và xóa sản phẩm.

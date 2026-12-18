@@ -41,10 +41,9 @@ import model.user.Admin;
  * Serializable để DataStore lưu/tải phiên ra file.
  * <p>
  * VÒNG ĐỜI CỦA MỘT PHIÊN (AuctionStatus):
- *   OPEN ----(tới startTime)----> RUNNING ----(tới endTime, có người thắng: tự trừ tiền)----> PAID
- *     |                              |      \
- *     |                              |       +--(tới endTime, không ai đặt)----> FINISHED
- *     +--------------------------> CANCELED  (người bán/admin hủy khi OPEN/RUNNING)
+ *   OPEN ----(tới startTime)----> RUNNING ----(tới endTime)----> FINISHED ----(người thắng trả tiền)----> PAID
+ *     |                              |                              |
+ *     +--------------------------> CANCELED <-----------------------+  (người bán/admin hủy)
  * <p>
  * MẪU CHUNG CỦA MỌI HÀM ĐỔI DỮ LIỆU TRONG LỚP NÀY:
  *   1. bidLock.lock()
@@ -445,20 +444,17 @@ public class Auction implements Serializable {
     }
 
     /*
-     * finishAuction() - kết thúc phiên bằng tay khi đã hết giờ.
+     * finishAuction() - kết thúc phiên bằng tay: RUNNING -> FINISHED.
      * (Bình thường đồng hồ updateTime() tự kết thúc; hàm này cho test/gọi trực tiếp.)
-     * Làm gì : xóa các auto-bid rồi chốt kết quả bằng closeAndSettle():
-     *          - không ai đặt  -> FINISHED, sản phẩm UNSOLD;
-     *          - có người thắng -> trừ luôn tiền đã khóa của người thắng,
-     *            cộng cho người bán, sản phẩm SOLD, phiên PAID.
+     * Làm gì : không ai đặt thì sản phẩm thành UNSOLD; xóa các auto-bid;
+     *          tiền của người thắng VẪN bị giữ để chờ thanh toán.
      *          Báo observer 2 việc: đổi trạng thái và "phiên kết thúc, người thắng là ai".
      * Trả về : không.
      * Ném lỗi: AuctionStateException nếu phiên không RUNNING hoặc chưa tới endTime.
      */
-    // [TIEU CHI 5 - Chức năng đấu giá] Kết thúc phiên, chốt người thắng và tự thanh toán.
+    // [TIEU CHI 5 - Chức năng đấu giá] Kết thúc phiên, chốt người thắng.
     public void finishAuction() {
         Bidder winner;
-        AuctionStatus newStatus;
         List<AuctionObserver> listeners;
 
         bidLock.lock();
@@ -474,8 +470,18 @@ public class Auction implements Serializable {
                         "Chưa đến thời gian kết thúc");
             }
 
-            winner = closeAndSettle();
-            newStatus = status;
+            if (highestBid == null) {
+                item.setStatus(ItemStatus.UNSOLD);
+            }
+            status = AuctionStatus.FINISHED;
+            // Phiên đóng thì các cấu hình tự động không còn ý nghĩa.
+            autoBids.clear();
+
+            winner = highestBid == null
+                    ? null
+                    : highestBid.getBidder();
+
+            // Giữ nguyên tiền của người thắng để chờ thanh toán.
             listeners = List.copyOf(observers);
 
         } finally {
@@ -487,7 +493,7 @@ public class Auction implements Serializable {
                 observer -> observer.onAuctionStatusChanged(
                         this,
                         AuctionStatus.RUNNING,
-                        newStatus));
+                        AuctionStatus.FINISHED));
 
         notifyObservers(
                 listeners,
@@ -495,45 +501,99 @@ public class Auction implements Serializable {
     }
 
     /*
-     * closeAndSettle() - chốt kết quả khi phiên hết giờ (THANH TOÁN TỰ ĐỘNG).
-     * Ai gọi : finishAuction() và updateTime(), khi đang giữ bidLock.
-     * Làm gì : xóa auto-bid (phiên đóng thì không còn ý nghĩa), rồi:
-     *          - không ai đặt: sản phẩm UNSOLD, phiên FINISHED;
-     *          - có người thắng: chuyển tiền ngay, sản phẩm SOLD, phiên PAID.
-     *          Tiền người thắng đã bị khóa từ lúc đặt giá (moveReservedFunds),
-     *          nên bước trừ tiền không thể thiếu tiền. Người thắng không cần
-     *          bấm "Thanh toán", phiên không bị treo ở FINISHED chờ người thắng.
-     * Trả về : người thắng, hoặc null nếu không ai đặt.
+     * payAuction() - người thắng thanh toán: FINISHED -> PAID.
+     * Nhận vào: payer (người bấm "Thanh toán").
+     * Làm gì : kiểm tra phiên FINISHED, có người thắng, payer đúng là người thắng
+     *          và chưa bị khóa; rồi trừ tiền đã giữ của người thắng, cộng cho
+     *          người bán; sản phẩm thành SOLD; báo observer.
+     * Trả về : không.
+     * Ném lỗi: AuctionStateException (sai trạng thái/không có người thắng),
+     *          IllegalArgumentException (không phải người thắng),
+     *          IllegalStateException (tài khoản bị khóa).
+     * Thanh toán 2 lần bị chặn vì lần 2 trạng thái đã là PAID.
      */
-    private Bidder closeAndSettle() {
-        autoBids.clear();
+    // [TIEU CHI 5 - Chức năng đấu giá] Người thắng thanh toán, tiền chuyển cho người bán.
+    public void payAuction(Bidder payer) {
+        List<AuctionObserver> listeners;
 
-        if (highestBid == null) {
-            item.setStatus(ItemStatus.UNSOLD);
-            status = AuctionStatus.FINISHED;
-            return null;
-        }
+        bidLock.lock();
 
-        Bidder winner = highestBid.getBidder();
-        BigDecimal payment = highestBid.getAmount();
-
-        /*
-         * Giữ thứ tự khóa cố định: phiên (bidLock, đang giữ) -> ví người thắng
-         * -> ví người bán. Mọi chỗ khóa nhiều ví đều theo thứ tự này nên
-         * không có deadlock. Các phương thức ví trong Bidder/Seller là synchronized.
-         */
-        // [TIEU CHI 7 - Đồng thời] Khóa ví người thắng rồi ví người bán trong lúc chuyển tiền.
-        synchronized (winner) {
-            synchronized (seller) {
-                // Trừ đúng khoản đang khóa của phiên này (cả balance lẫn lockedBalance).
-                winner.payAuctionFunds(fundsKey, payment);
-                seller.deposit(payment);
-
-                item.setStatus(ItemStatus.SOLD);
-                status = AuctionStatus.PAID;
+        try {
+            if (status != AuctionStatus.FINISHED) {
+                throw new AuctionStateException(
+                        "Chỉ thanh toán được phiên FINISHED");
             }
+
+            if (highestBid == null) {
+                throw new AuctionStateException(
+                        "Phiên không có người thắng");
+            }
+
+            Bidder winner = highestBid.getBidder();
+
+            /*
+             * Kiểm tra người thanh toán có đúng là người thắng không.
+             *
+             * Trước đây dùng (payer != winner): toán tử != trên đối tượng chỉ
+             * so ĐỊA CHỈ trong bộ nhớ, tức hai biến có trỏ tới cùng một đối
+             * tượng hay không. Khi dữ liệu được đọc lại từ file hoặc nhận qua
+             * mạng, Java tạo ra đối tượng MỚI có nội dung giống hệt nhưng địa
+             * chỉ khác, nên chính người thắng cũng bị từ chối.
+             *
+             * Bây giờ so theo mã người dùng (getId()): mỗi tài khoản có một mã
+             * duy nhất do Entity cấp, nên cùng mã nghĩa là cùng một người.
+             * Dùng equals() vì mã là String; == trên String cũng chỉ so địa chỉ.
+             * Gọi winner.getId().equals(...) (winner chắc chắn khác null) để
+             * không bị NullPointerException.
+             */
+            if (payer == null
+                    || !winner.getId().equals(payer.getId())) {
+                throw new IllegalArgumentException(
+                        "Chỉ người thắng được thanh toán");
+            }
+
+            // Từ đây trở xuống chỉ dùng winner, không dùng payer: winner là đối
+            // tượng phiên đang giữ nên trạng thái khóa và số dư của nó mới là
+            // dữ liệu thật. payer có thể là bản sao đã cũ.
+            if (!winner.isActive()) {
+                throw new IllegalStateException(
+                        "Tài khoản đang bị khóa");
+            }
+
+            BigDecimal payment = highestBid.getAmount();
+
+            /*
+             * Giữ thứ tự khóa:
+             * phiên -> bidder -> seller.
+             *
+             * Các phương thức số dư trong Bidder và Seller
+             * phải được khai báo synchronized.
+             */
+            // [TIEU CHI 7 - Đồng thời] Khóa ví người thắng rồi ví người bán trong lúc chuyển tiền.
+            synchronized (winner) {
+                synchronized (seller) {
+                    // Khóa cả hai ví trong lúc chuyển tiền. Các getter/withdraw
+                    // synchronized trên chúng phải chờ thao tác này hoàn tất.
+                    winner.payAuctionFunds(fundsKey, payment);
+                    seller.deposit(payment);
+
+                    item.setStatus(ItemStatus.SOLD);
+                    status = AuctionStatus.PAID;
+                }
+            }
+
+            listeners = List.copyOf(observers);
+
+        } finally {
+            bidLock.unlock();
         }
-        return winner;
+
+        notifyObservers(
+                listeners,
+                observer -> observer.onAuctionStatusChanged(
+                        this,
+                        AuctionStatus.FINISHED,
+                        AuctionStatus.PAID));
     }
 
     /*
@@ -554,7 +614,7 @@ public class Auction implements Serializable {
          * 3. actor không phải Admin VÀ cũng không phải người bán của phiên.
          *
          * Điều kiện 3 so theo mã người dùng (getId()) thay vì (actor != seller).
-         * Lý do: != chỉ so địa chỉ đối tượng, nên bản sao
+         * Lý do giống payAuction(): != chỉ so địa chỉ đối tượng, nên bản sao
          * của đúng người bán (đọc từ file/nhận qua mạng) sẽ bị từ chối sai.
          * instanceof Admin kiểm tra kiểu thật của đối tượng lúc chạy.
          */
@@ -572,11 +632,10 @@ public class Auction implements Serializable {
      * Làm gì : so giờ hiện tại với startTime/endTime và tự chuyển trạng thái:
      *          - OPEN mà đã quá endTime     -> CANCELED (bỏ lỡ cả phiên)
      *          - OPEN và đã tới startTime   -> RUNNING  (mở nhận giá)
-     *          - RUNNING và đã tới endTime  -> chốt kết quả (closeAndSettle):
-     *            có người thắng thì tự trừ tiền -> PAID; không ai đặt -> FINISHED
+     *          - RUNNING và đã tới endTime  -> FINISHED (chốt người thắng)
      *          - còn lại: không làm gì, return luôn.
-     *          Có đổi trạng thái thì báo observer (đổi trạng thái, và nếu phiên vừa
-     *          kết thúc thì báo thêm "kết thúc + người thắng").
+     *          Có đổi trạng thái thì báo observer (đổi trạng thái, và nếu FINISHED
+     *          thì báo thêm "kết thúc + người thắng").
      * Trả về : không.
      * Đồng hồ gọi định kỳ. Không giữ khóa khi gửi thông báo Observer.
      */
@@ -599,14 +658,14 @@ public class Auction implements Serializable {
             } else if (status == AuctionStatus.OPEN && !now.isBefore(startTime)) {
                 item.setStatus(ItemStatus.IN_AUCTION);
                 status = AuctionStatus.RUNNING;
-            // Hết giờ: ngừng nhận giá. Có người thắng thì trừ luôn tiền đã khóa (PAID),
-            // không ai đặt thì FINISHED.
+            // Hết giờ: ngừng nhận giá. Có người thắng thì giữ tiền chờ thanh toán.
             } else if (status == AuctionStatus.RUNNING && !now.isBefore(endTime)) {
-                winner = closeAndSettle();
-            // Dữ liệu cũ (lưu trước khi có thanh toán tự động): phiên FINISHED còn
-            // người thắng chưa trả -> thanh toán nốt để phiên không bị treo.
-            } else if (status == AuctionStatus.FINISHED && highestBid != null) {
-                winner = closeAndSettle();
+                status = AuctionStatus.FINISHED;
+                autoBids.clear();
+                winner = highestBid == null ? null : highestBid.getBidder();
+                if (winner == null) {
+                    item.setStatus(ItemStatus.UNSOLD);
+                }
             } else {
                 // Không có gì thay đổi: thoát (finally vẫn mở khóa).
                 return;
@@ -619,7 +678,7 @@ public class Auction implements Serializable {
         notifyObservers(listeners, o -> o.onAuctionStatusChanged(this, oldStatus, newStatus));
         // Dùng biến cục bộ để callback biết kết quả của lần chuyển trạng thái này.
         // (Lambda chỉ dùng được biến "effectively final", nên chép winner sang result.)
-        if (oldStatus == AuctionStatus.RUNNING) {
+        if (newStatus == AuctionStatus.FINISHED) {
             Bidder result = winner;
             notifyObservers(listeners, o -> o.onAuctionEnded(this, result));
         }
@@ -627,10 +686,11 @@ public class Auction implements Serializable {
 
     /*
      * cancelAuction() private - thực hiện việc hủy (đã kiểm tra quyền ở hàm public).
-     * Làm gì : OPEN/RUNNING -> CANCELED; hoàn tiền đang giữ cho người dẫn đầu;
-     *          sản phẩm thành CANCELED; xóa auto-bid; báo observer.
+     * Làm gì : OPEN/RUNNING/FINISHED (có người thắng) -> CANCELED; hoàn tiền đang
+     *          giữ cho người dẫn đầu; sản phẩm thành CANCELED; xóa auto-bid; báo observer.
      * Trả về : không.
-     * Ném lỗi: AuctionStateException nếu phiên đã kết thúc (PAID/FINISHED) hoặc đã hủy.
+     * Ném lỗi: AuctionStateException nếu phiên đã PAID/CANCELED, hoặc đã FINISHED
+     *          mà không ai đặt (phiên đó đã xong, sản phẩm có thể đang được đăng lại).
      */
     private void cancelAuction() {
         AuctionStatus oldStatus;
@@ -645,9 +705,9 @@ public class Auction implements Serializable {
                         "Không thể hủy phiên đã thanh toán hoặc đã hủy");
             }
 
-            // FINISHED chỉ còn là phiên không ai đặt (có người thắng thì đã PAID).
-            // Phiên đó đã xong, sản phẩm có thể được đăng lại: không cho hủy.
-            if (status == AuctionStatus.FINISHED) {
+            // Phiên không ai đặt đã giải quyết xong; sản phẩm có thể
+            // được đăng lại. Không để phiên cũ sửa sản phẩm lần nữa.
+            if (status == AuctionStatus.FINISHED && highestBid == null) {
                 throw new AuctionStateException(
                         "Phiên đã kết thúc mà không có người đặt giá");
             }

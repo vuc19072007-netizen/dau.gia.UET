@@ -266,6 +266,15 @@ public class AuctionClient {
     }
 
     /**
+     * Thanh toán phiên đấu giá đã thắng (dành cho Bidder).
+     */
+    // Ai gọi: LiveAuctionController.pay() (nút "Thanh toán") -> PAY_AUCTION_REQUEST -> ClientHandler.handlePayAuction -> Auction.payAuction.
+    public NetworkMessage payAuction(String auctionId) throws Exception {
+        NetworkMessage req = NetworkMessage.createRequest(MessageType.PAY_AUCTION_REQUEST, auctionId);
+        return sendRequest(req);
+    }
+
+    /**
      * Hủy phiên đấu giá và hoàn tiền (dành cho Seller/Admin).
      */
     // Ai gọi: nút "Hủy phiên" ở LiveAuctionController / SellerDashboardController / AdminController -> CANCEL_AUCTION_REQUEST -> handleCancelAuction.
